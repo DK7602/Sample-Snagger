@@ -147,6 +147,7 @@ bool separate (const Model& model, const float* left, const float* right, int nu
 
     auto worker = [&]
     {
+        if (options.onWorkerStart) options.onWorkerStart();
         for (;;)
         {
             const int index = nextChunk++;

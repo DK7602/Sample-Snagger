@@ -1,4 +1,5 @@
 #include "AudioToMidi.h"
+#include "BackgroundWork.h"
 #include "OnnxLite.h"
 #include "EditOps.h"
 #include "SnaggerBinaryData.h"
@@ -115,10 +116,11 @@ bool analyse (const AudioData& audio, Posteriors& out, juce::String& error,
         }
     };
 
-    const int threads = juce::jlimit (1, 16, juce::jmin (numWindows, (int) std::thread::hardware_concurrency()));
+    const int threads = work::limitWorkers (juce::jlimit (1, 16, juce::jmin (numWindows, (int) std::thread::hardware_concurrency())));
+    auto gentleWorker = [&] { work::lowerThisThreadIfInsideHost(); worker(); };
     std::vector<std::thread> pool;
-    for (int t = 1; t < threads; ++t) pool.emplace_back (worker);
-    worker();
+    for (int t = 1; t < threads; ++t) pool.emplace_back (gentleWorker);
+    gentleWorker();
     for (auto& t : pool) t.join();
 
     if (shouldCancel && shouldCancel())

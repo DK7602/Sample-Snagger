@@ -1,4 +1,5 @@
 #include "AiStems.h"
+#include "BackgroundWork.h"
 #include "EditOps.h"
 #include "Settings.h"
 #include "Tools.h"
@@ -128,7 +129,7 @@ int defaultThreadCount()
     const int cores = juce::jmax (1, juce::SystemStats::getNumPhysicalCpus());
     const int ramMB = juce::SystemStats::getMemorySizeInMegabytes();
     const int byRam = ramMB > 0 ? juce::jmax (1, ramMB / 1500) : 2;   // ~1 GB working memory per worker
-    return juce::jlimit (1, 12, juce::jmin (cores, byRam));
+    return work::limitWorkers (juce::jlimit (1, 12, juce::jmin (cores, byRam)));   // fewer, gentler inside a DAW
 }
 
 //==============================================================================
@@ -207,6 +208,7 @@ bool separate (const AudioData& input, Mode mode, Job& job, const juce::String& 
 
         snagai::SeparateOptions opts;
         opts.numThreads = threads;
+        opts.onWorkerStart = [] { work::lowerThisThreadIfInsideHost(); };
         const float a = separateStart + (0.97f - separateStart) * (float) pass / (float) passes;
         const float b = separateStart + (0.97f - separateStart) * (float) (pass + 1) / (float) passes;
         opts.progress = [&job, a, b] (float p) { job.setProgress (a + (b - a) * p); };

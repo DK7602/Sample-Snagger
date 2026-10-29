@@ -31,6 +31,7 @@ namespace snagai
         int numThreads = 1;
         std::function<void (float)> progress;      // 0..1, called from worker threads
         std::function<bool()> shouldCancel;        // polled from worker threads
+        std::function<void()> onWorkerStart;       // called first on every worker thread (e.g. to lower its priority)
     };
 
     /** Separates stereo audio at 44.1 kHz.

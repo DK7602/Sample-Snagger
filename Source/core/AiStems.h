@@ -49,7 +49,7 @@ namespace snag::ai
         AudioData::Ptr audio;
     };
 
-    /** Full pipeline: download models if needed, resample, separate on all cores, resample back.
+    /** Full pipeline: download models if needed, resample, separate on all cores (fewer inside a DAW, see BackgroundWork.h), resample back.
         Runs inside a Job (reports progress, honours cancel). */
     bool separate (const AudioData& input, Mode mode, Job& job, const juce::String& baseUrl,
                    std::vector<Stem>& stems);

@@ -2,6 +2,7 @@
 
 #include "AudioData.h"
 #include "Process.h"
+#include "BackgroundWork.h"
 #include <juce_events/juce_events.h>
 #include <memory>
 #include <vector>
@@ -77,7 +78,9 @@ public:
     std::function<void (Job&)> onJobFinished;
 
 private:
-    juce::ThreadPool pool { juce::ThreadPoolOptions{}.withThreadName ("Snagger Jobs").withNumberOfThreads (2) };
+    juce::ThreadPool pool { juce::ThreadPoolOptions{}.withThreadName ("Snagger Jobs").withNumberOfThreads (2)
+                                                  .withDesiredThreadPriority (work::insideHost() ? juce::Thread::Priority::low
+                                                                                                 : juce::Thread::Priority::normal) };
     mutable juce::CriticalSection lock;
     std::vector<Job::Ptr> jobs;
 

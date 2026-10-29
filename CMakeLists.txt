@@ -161,6 +161,7 @@ set(SNAGGER_SOURCES
     Source/core/FxRack.cpp
     Source/core/OnnxLite.cpp
     Source/core/AudioToMidi.cpp
+    Source/core/BackgroundWork.cpp
     Source/ui/Theme.cpp
     Source/ui/Widgets.cpp
     Source/ui/WaveformView.cpp
