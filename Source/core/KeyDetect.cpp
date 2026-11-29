@@ -111,7 +111,12 @@ Key detect (const AudioData& audio)
         }
     }
 
-    // tuning: histogram of peak deviations from the equal-tempered grid (A = 440)
+    // tuning: histogram of peak deviations from the equal-tempered grid (A = 440).
+    // The interpolated peaks are kept for the chroma too: below ~100 Hz a semitone is narrower
+    // than an FFT bin, so counting raw bins would smear a bass note into its neighbours
+    // (an A1 bass reads as A + A# + G#, which can drag the key to F major).
+    struct Peak { float hz, v; };
+    std::vector<std::vector<Peak>> found ((size_t) T);
     std::array<double, 20> hist {};   // 5-cent bins, -50..+50
     for (int t = 0; t < T; ++t)
     {
@@ -127,6 +132,7 @@ Key detect (const AudioData& audio)
             const double midi = 69.0 + 12.0 * std::log2 (hz / 440.0);
             const double cents = (midi - std::round (midi)) * 100.0;
             hist[(size_t) juce::jlimit (0, 19, (int) std::floor ((cents + 50.0) / 5.0))] += v * weight[(size_t) t];
+            found[(size_t) t].push_back ({ (float) hz, v });
         }
     }
     int best = 10;
@@ -134,32 +140,23 @@ Key detect (const AudioData& audio)
     result.tuningCents = (float) (best * 5 - 50 + 2.5);
     if (std::abs (result.tuningCents) < 5.0f) result.tuningCents = 0.0f;
 
-    // chroma of everything, and of the bass alone (<= 180 Hz); each frame normalised
+    // chroma of everything, and of the bass alone (<= 180 Hz), from the peaks; each frame normalised
     std::array<double, 12> chroma {}, bass {};
-    std::vector<int> pc ((size_t) bins, -1);
-    std::vector<float> w ((size_t) bins, 0.0f);
     const double tune = result.tuningCents / 100.0;
-    for (int i = 0; i < bins; ++i)
-    {
-        const double hz = (kLo + i) * sr / N;
-        const double midi = 69.0 + 12.0 * std::log2 (hz / 440.0) - tune;
-        const double nearest = std::round (midi);
-        const double dist = std::abs (midi - nearest);
-        if (dist > 0.4) continue;                                 // between two notes
-        pc[(size_t) i] = ((int) nearest % 12 + 12) % 12;
-        w[(size_t) i] = (float) (1.0 - dist / 0.4);
-    }
-    const int bassTop = (int) (180.0 * N / sr) - kLo;
     for (int t = 0; t < T; ++t)
     {
         std::array<double, 12> c {}, b {};
-        for (int i = 0; i < bins; ++i)
-            if (pc[(size_t) i] >= 0)
-            {
-                const double v = (double) peaks[(size_t) t][(size_t) i] * w[(size_t) i];
-                c[(size_t) pc[(size_t) i]] += v;
-                if (i <= bassTop) b[(size_t) pc[(size_t) i]] += v;
-            }
+        for (const auto& pk : found[(size_t) t])
+        {
+            const double midi = 69.0 + 12.0 * std::log2 (pk.hz / 440.0) - tune;
+            const double nearest = std::round (midi);
+            const double dist = std::abs (midi - nearest);
+            if (dist > 0.4) continue;                             // between two notes
+            const int pc = ((int) nearest % 12 + 12) % 12;
+            const double v = (double) pk.v * (1.0 - dist / 0.4);
+            c[(size_t) pc] += v;
+            if (pk.hz <= 180.0f) b[(size_t) pc] += v;
+        }
         double cs = 0, bs = 0;
         for (int k = 0; k < 12; ++k) { cs += c[(size_t) k]; bs += b[(size_t) k]; }
         for (int k = 0; k < 12; ++k)
