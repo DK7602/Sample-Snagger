@@ -733,6 +733,68 @@ static void testKeyDetect()
     const auto tuned = key::detect (*makeProgression (9, true, 44100.0, 30.0));
     CHECK (std::abs (tuned.tuningCents - 30.0f) <= 6.0f, "and it measures the tuning (" + juce::String (tuned.tuningCents, 1) + " cents)");
 
+    // pop / rock / rap harmony: natural minor with no raised 7th, and major loops (they used to read
+    // as the relative major or the key a 4th away - an A minor song came out as F major or D minor)
+    {
+        struct Case { const char* name; std::vector<std::array<int, 3>> chords; bool minor, pedal; };   // { root, 1 = minor triad, beats }
+        const std::vector<Case> cases {
+            { "i-i-VI-VII",       { { 0, 1, 4 }, { 8, 0, 2 }, { 10, 0, 2 } },             true,  false },
+            { "i-VII-i-VI",       { { 0, 1, 2 }, { 10, 0, 2 }, { 0, 1, 2 }, { 8, 0, 2 } }, true,  false },
+            { "i-iv-v-i",         { { 0, 1, 2 }, { 5, 1, 2 }, { 7, 1, 2 }, { 0, 1, 2 } },  true,  false },
+            { "i-VI-III-VII over a tonic bass", { { 0, 1, 2 }, { 8, 0, 2 }, { 3, 0, 2 }, { 10, 0, 2 } }, true, true },
+            { "I-V-vi-IV",        { { 0, 0, 2 }, { 7, 0, 2 }, { 9, 1, 2 }, { 5, 0, 2 } },  false, false },
+            { "I-bVII-IV-I",      { { 0, 0, 2 }, { 10, 0, 2 }, { 5, 0, 2 }, { 0, 0, 2 } }, false, false },
+        };
+        for (const auto& c : cases)
+        {
+            int right = 0;
+            juce::StringArray wrong;
+            for (int tonic = 0; tonic < 12; ++tonic)
+                for (bool drums : { false, true })
+                {
+                    int beats = 0;
+                    for (auto& ch : c.chords) beats += ch[2];
+                    const double sr = 44100.0;
+                    juce::AudioBuffer<float> b (2, (int) (sr * 0.5 * beats));
+                    b.clear();
+                    juce::Random rng (tonic + 100);
+                    int pos = 0;
+                    for (auto& ch : c.chords)
+                    {
+                        const int len = (int) (sr * 0.5 * ch[2]);
+                        const int notes[4] = { 60 + (tonic + ch[0]) % 12, 60 + (tonic + ch[0] + (ch[1] ? 3 : 4)) % 12,
+                                               60 + (tonic + ch[0] + 7) % 12, 36 + (tonic + (c.pedal ? 0 : ch[0])) % 12 };
+                        for (int v = 0; v < 4; ++v)
+                        {
+                            const double f = 440.0 * std::pow (2.0, (notes[v] - 69) / 12.0);
+                            for (int i = 0; i < len; ++i)
+                            {
+                                const double t = i / sr;
+                                double y = 0;
+                                for (int h = 1; h <= 6; ++h) y += std::sin (6.283185307 * f * h * t) / h;
+                                const float s = (float) (y * std::exp (-t * 1.2) * juce::jmin (1.0, t * 200.0)) * (v < 3 ? 0.08f : 0.12f);
+                                b.addSample (0, pos + i, s);
+                                b.addSample (1, pos + i, s);
+                            }
+                        }
+                        pos += len;
+                    }
+                    if (drums)
+                        for (int i = 0; i < b.getNumSamples(); ++i)
+                        {
+                            const double t = std::fmod (i / sr, 0.25);
+                            const float kick = (float) (std::sin (6.283 * 55.0 * t * (1.0 + 2.0 * std::exp (-t * 40.0))) * std::exp (-t * 12.0) * 0.4);
+                            const float hat = (rng.nextFloat() * 2.0f - 1.0f) * (float) std::exp (-std::fmod (i / sr, 0.125) * 60.0) * 0.15f;
+                            for (int ch = 0; ch < 2; ++ch) b.addSample (ch, i, kick + hat);
+                        }
+                    const key::Key expected { tonic, c.minor };
+                    const auto k = key::detect (*AudioData::make (std::move (b), sr));
+                    if (k == expected) ++right; else wrong.add (key::name (expected) + "->" + key::name (k));
+                }
+            CHECK (right >= 23, juce::String (c.name) + ": " + juce::String (right) + "/24 " + wrong.joinIntoString (" "));
+        }
+    }
+
     CHECK (key::name ({ 9, true }) == "Am" && key::camelot ({ 9, true }) == "8A", "A minor = Am = 8A");
     CHECK (key::name ({ 0, false }) == "C" && key::camelot ({ 0, false }) == "8B", "C major = 8B");
     CHECK (key::camelot ({ 7, false }) == "9B" && key::camelot ({ 11, false }) == "1B" && key::camelot ({ 5, false }) == "7B", "Camelot wheel: G 9B, B 1B, F 7B");
