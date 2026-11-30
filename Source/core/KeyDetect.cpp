@@ -17,9 +17,32 @@ Key Key::transposed (int semitones) const noexcept
 
 namespace
 {
-    // Temperley (Kostka-Payne) key profiles: how often each scale degree turns up in a key
-    constexpr std::array<double, 12> majorProfile { 0.748, 0.060, 0.488, 0.082, 0.670, 0.460, 0.096, 0.715, 0.104, 0.366, 0.057, 0.400 };
-    constexpr std::array<double, 12> minorProfile { 0.712, 0.084, 0.474, 0.618, 0.049, 0.460, 0.105, 0.747, 0.404, 0.067, 0.133, 0.330 };
+    // Key profiles (how often each scale degree turns up in a key): an even blend of Temperley
+    // (Kostka-Payne) and Krumhansl-Kessler, each scaled to unit mean - the same as Key Compass.
+    // Temperley alone rates a minor key's 5th above its tonic and its b7 very low, so a song
+    // centred on A (natural minor, lots of G) was read as D minor or F major.
+    constexpr std::array<double, 12> temperleyMajor { 0.748, 0.060, 0.488, 0.082, 0.670, 0.460, 0.096, 0.715, 0.104, 0.366, 0.057, 0.400 };
+    constexpr std::array<double, 12> temperleyMinor { 0.712, 0.084, 0.474, 0.618, 0.049, 0.460, 0.105, 0.747, 0.404, 0.067, 0.133, 0.330 };
+    constexpr std::array<double, 12> kkMajor        { 6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88 };
+    constexpr std::array<double, 12> kkMinor        { 6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17 };
+
+    std::array<double, 12> blend (const std::array<double, 12>& a, const std::array<double, 12>& b)
+    {
+        double sa = 0, sb = 0;
+        for (int i = 0; i < 12; ++i) { sa += a[(size_t) i]; sb += b[(size_t) i]; }
+        std::array<double, 12> r {};
+        for (int i = 0; i < 12; ++i)
+            r[(size_t) i] = 0.5 * a[(size_t) i] * 12.0 / sa + 0.5 * b[(size_t) i] * 12.0 / sb;
+        return r;
+    }
+
+    const std::array<double, 12> majorProfile = blend (temperleyMajor, kkMajor);
+    const std::array<double, 12> minorProfile = blend (temperleyMinor, kkMinor);
+
+    // scale membership for the "how much of the music is in this key" fit (minor: natural + raised 7th)
+    constexpr std::array<bool, 12> majorScale { true, false, true, false, true, true, false, true, false, true, false, true };
+    constexpr std::array<bool, 12> minorScale { true, false, true, true, false, true, false, true, true, false, true, true };
+    constexpr double fitWeight = 0.6, bassWeight = 0.5;
 
     double correlation (const std::array<double, 12>& chroma, const std::array<double, 12>& profile, int tonic)
     {
@@ -165,16 +188,22 @@ Key detect (const AudioData& audio)
             if (bs > 0) bass[(size_t) k]   += b[(size_t) k] / bs * weight[(size_t) t];
         }
     }
-    double bassMax = 0;
+    double bassMax = 0, chromaSum = 0;
     for (auto v : bass) bassMax = juce::jmax (bassMax, v);
+    for (auto v : chroma) chromaSum += v;
 
     struct Score { double s; int tonic; bool minor; };
     std::vector<Score> scores;
     for (int t = 0; t < 12; ++t)
         for (int minor = 0; minor < 2; ++minor)
         {
-            const double bonus = bassMax > 0 ? 0.15 * bass[(size_t) t] / bassMax : 0.0;   // the root is usually the bass's home
-            scores.push_back ({ correlation (chroma, minor ? minorProfile : majorProfile, t) + bonus, t, minor == 1 });
+            const auto& scale = minor ? minorScale : majorScale;
+            double fit = 0;
+            for (int i = 0; i < 12; ++i)
+                if (scale[(size_t) i]) fit += chroma[(size_t) ((t + i) % 12)];
+            fit = chromaSum > 0 ? fit / chromaSum : 0.0;
+            const double bonus = bassMax > 0 ? bassWeight * bass[(size_t) t] / bassMax : 0.0;   // the root is usually the bass's home
+            scores.push_back ({ correlation (chroma, minor ? minorProfile : majorProfile, t) + fitWeight * fit + bonus, t, minor == 1 });
         }
     std::sort (scores.begin(), scores.end(), [] (const Score& a, const Score& b) { return a.s > b.s; });
     result.tonic = scores[0].tonic;
