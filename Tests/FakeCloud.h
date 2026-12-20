@@ -145,7 +145,7 @@ namespace snagtest
                 head << "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: " << (int) binary.getSize()
                      << "\r\nConnection: close\r\n\r\n";
                 write (s, head);
-                s.write (binary.getData(), (int) binary.getSize());
+                writeAll (s, binary.getData(), binary.getSize());
             }
             else
             {
@@ -156,7 +156,20 @@ namespace snagtest
             }
         }
 
-        static void write (juce::StreamingSocket& s, const juce::String& t)   { s.write (t.toRawUTF8(), (int) t.getNumBytesAsUTF8()); }
+        // (one send can take only part of a big reply - on a Mac it often does - so keep going until it's all out)
+        static void writeAll (juce::StreamingSocket& s, const void* data, size_t size)
+        {
+            auto* p = static_cast<const char*> (data);
+            while (size > 0)
+            {
+                if (s.waitUntilReady (false, 5000) != 1) return;
+                const int n = s.write (p, (int) juce::jmin (size, (size_t) 65536));
+                if (n <= 0) return;
+                p += n;
+                size -= (size_t) n;
+            }
+        }
+        static void write (juce::StreamingSocket& s, const juce::String& t)   { writeAll (s, t.toRawUTF8(), t.getNumBytesAsUTF8()); }
 
         static juce::var fail (const juce::String& e, int& status, int code = 400)
         {
