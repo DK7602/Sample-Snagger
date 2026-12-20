@@ -311,7 +311,8 @@ namespace snag::cloud
     int Link::receivedCount() const
     {
         const juce::ScopedLock sl (receiveLock);
-        if (auto* o = loadJson (receivedFile()).getDynamicObject()) return o->getProperties().size();
+        const auto received = loadJson (receivedFile());       // (kept: the object lives inside it)
+        if (auto* o = received.getDynamicObject()) return o->getProperties().size();
         return 0;
     }
 

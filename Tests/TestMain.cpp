@@ -1985,15 +1985,6 @@ static void testCloud (const juce::File& tmp)
         std::cout << "        home: error \"" << link.lastError() << "\", received " << link.receivedCount()
                   << ", snags known " << (int) link.sync.items (cl::snagKind).size() << ", library " << settings.getLibraryDir().getFullPathName() << "\n";
         for (auto& f : homeLibrary.findChildFiles (juce::File::findFiles, true)) std::cout << "        file: " << f.getFullPathName() << "\n";
-        for (auto& it : link.sync.items (cl::snagKind))
-        {
-            const auto sn = cl::Snag::fromItem (it, {});
-            const auto probe = tmp.getChildFile ("probe.flac");
-            ga::Connection c (ga::loadSettings());
-            const auto r = c.getBlob (sn.hash, probe);
-            std::cout << "        direct download: ok " << (int) r.ok << " error \"" << r.error << "\" status " << r.status << " size " << (int) probe.getSize() << "\n";
-            probe.deleteFile();
-        }
     }
     const auto arrived = homeLibrary.getChildFile ("Sent from the laptop").getChildFile ("Dusty Loop - chop 3 (90 BPM Am).flac");
     CHECK (arrived.existsAsFile() && link.receivedCount() == 1, "home: it's in the library with its tempo and key in the name");
