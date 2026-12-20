@@ -234,6 +234,11 @@ jobs:
             After installing, rescan plug-ins in your DAW. Sample Snagger is an instrument, so put it on an instrument / MIDI track.
             Open Settings (gear icon) once and click INSTALL ALL for HQ downloads and the AI stem models.
 
+            **New in 1.6: working away from home** (the Grabber Audio Cloud, one sync code for all the Grabber Audio
+            apps): turn it on with the cloud button, then **SEND HOME** on your laptop sends a sample, a selection, a
+            chop or a stem to your home computer's library ("Sent from the laptop"); **CLEAR CLOUD COPIES** once it's
+            home. Settings > **SAVE TO DRIVE** saves straight into a folder on your portable drive (found whatever
+            letter Windows gives it).
             **1.5.3:** key detection no longer gets pulled off by deep bass notes (e.g. an A minor track read as F major).
             **1.5.1:** pick how many chops (2, 3, 4 ... 32) and AUTO CHOP cuts exactly that many at the strongest hits
             ("Every hit" keeps the SENSITIVITY knob in charge); the SAMPLE / PADS / FX / MIDI tabs are bigger and easier to spot.

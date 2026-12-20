@@ -102,6 +102,36 @@ The tool area has four tabs:
 Your saved samples (a normal folder, default `Documents/Sample Snagger/Samples`). Click to audition,
 double-click to load into the tray, drag rows into your DAW.
 
+### 5. Working away from home (the cloud button)
+Snag on your laptop, find it at home. Sample Snagger is part of the **Grabber Audio Cloud**: your own cloud, on your
+own Cloudflare account, shared by all five Grabber Audio apps (Song Savant, Groove Grabber, Koolaid Man, Sample
+Snagger, Key Compass) with **one sync code**.
+
+- **Turn it on once** (the cloud button at the top, next to the gear). On your **home computer** (the one with your
+  sounds) click *THIS IS MY HOME COMPUTER: TURN IT ON*: it shows a code. On your **laptop** click
+  *THIS IS MY LAPTOP: I HAVE A CODE* and type it. Already did this in Song Savant or another Grabber Audio app on that
+  computer? Then it's on in Sample Snagger too.
+- **The code is like a password.** Anyone with it can reach your cloud, so keep it to yourself.
+- **SEND HOME** (on the laptop): in STUDIO next to SAVE (the selection, or the whole sample), on each stem in STEMS,
+  on a chop (right-click its pad), and in a tray clip's menu (right-click). It sends what you hear (with the FX rack),
+  as a FLAC file (lossless, about half the size of a WAV).
+- **At home**, Sample Snagger downloads each one into your library, in a folder called **Sent from the laptop**,
+  named with its tempo and key (e.g. `Dusty Loop - chop 3 (90 BPM Am).flac`). LIBRARY tags them *FROM THE LAPTOP*,
+  and a message pops up when they arrive. Sample Snagger needs to be open at home (the app or the plug-in) for this.
+- **Then clear the cloud copies**: the laptop's cloud panel shows which snags are *at home* (and a red dot on the cloud
+  button); **CLEAR CLOUD COPIES** removes them from the cloud to save space. Your home computer keeps its files.
+  The cloud holds up to 8 GB, and one snag can be up to 100 MB.
+- **No internet?** SEND HOME still works: snags wait on the laptop and go up by themselves when you're back online.
+- **TURN OFF HERE** stops syncing on that computer (for every Grabber Audio app on it). Nothing is deleted.
+
+**Your SanDisk drive:** in Settings (gear), **SAVE TO DRIVE** > **CHOOSE** a folder on your portable drive and switch
+on **SAVE THERE**. While the drive is plugged in, SAVE writes straight into that folder, so the snag is already with
+your other samples and nothing needs to travel. Sample Snagger remembers the drive itself, not its letter, so it's
+found whether Windows calls it E: at home or D: on the laptop. Unplugged, SAVE uses your library folder meanwhile.
+The library folder is remembered the same way, so a library on the drive keeps working on both computers.
+
+![Cloud](docs/screenshots/cloud.png)
+
 ---
 
 ## Install
@@ -152,6 +182,8 @@ Quick Split and everything in STUDIO work with no tools at all.
 |---|---|---|
 | Sample library | `~/Documents/Sample Snagger/Samples` | `Documents\Sample Snagger\Samples` |
 | Helper tools, AI models (`Models`), session cache, settings | `~/Library/Application Support/Sample Snagger` | `%APPDATA%\Sample Snagger` |
+| Snags sent from the laptop (at home) | `Sent from the laptop` inside the library | `Sent from the laptop` inside the library |
+| The cloud settings (shared by every Grabber Audio app), snags waiting to go up | `~/Library/Application Support/Grabber Audio` | `%APPDATA%\Grabber Audio` |
 
 Session clips are cached as WAVs so projects reopen with their samples. You can delete old folders in
 `Sessions` whenever you like.
