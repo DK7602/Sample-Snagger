@@ -320,6 +320,9 @@ namespace snag::cloud
     {
         if (! isHome()) return 0;
         const juce::ScopedLock sl (receiveLock);
+        // (the app and the plug-in, or two plug-ins, open at once: one of them downloads each snag)
+        juce::InterProcessLock between ("SampleSnaggerReceive");
+        const juce::InterProcessLock::ScopedLockType hold (between);
         const auto me = ga::loadSettings();
         auto received = loadJson (receivedFile());
         juce::Array<juce::File> arrived;
