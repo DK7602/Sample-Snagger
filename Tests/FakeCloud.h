@@ -9,6 +9,9 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#if ! JUCE_WINDOWS
+ #include <sys/socket.h>
+#endif
 
 namespace snagtest
 {
@@ -63,6 +66,24 @@ namespace snagtest
                 std::unique_ptr<juce::StreamingSocket> s (listener.waitForNextConnection());
                 if (s == nullptr) { if (threadShouldExit()) break; continue; }
                 handle (*s);
+                closePolitely (*s);
+            }
+        }
+
+        // Say "that's all" and wait for the other side to hang up, rather than cutting it off: closing a socket that
+        // still has unread bytes resets the connection, and a Mac then throws away the reply it hadn't read yet.
+        static void closePolitely (juce::StreamingSocket& s)
+        {
+           #if ! JUCE_WINDOWS
+            ::shutdown (s.getRawSocketHandle(), SHUT_WR);
+           #endif
+            char tmp[4096];
+            for (int i = 0; i < 40; ++i)
+            {
+                const int ready = s.waitUntilReady (true, 50);
+                if (ready < 0) break;
+                if (ready == 0) continue;
+                if (s.read (tmp, sizeof (tmp), false) <= 0) break;
             }
         }
 
