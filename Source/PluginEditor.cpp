@@ -14,7 +14,7 @@ static int openEditors = 0;   // message thread only
 //==============================================================================
 SnaggerEditor::SnaggerEditor (SnaggerProcessor& p)
     : AudioProcessorEditor (p), processor (p),
-      browse (*this), studio (*this), stems (*this), library (*this), tray (*this), settingsPanel (*this)
+      browse (*this), studio (*this), stems (*this), library (*this), tray (*this), settingsPanel (*this), cloudPanel (*this)
 {
     setLookAndFeel (&lnf.get());
     juce::LookAndFeel::setDefaultLookAndFeel (&lnf.get());   // popups, alert windows
@@ -38,6 +38,10 @@ SnaggerEditor::SnaggerEditor (SnaggerProcessor& p)
     gearBtn.onClick = [this] { openSettings(); };
     addAndMakeVisible (gearBtn);
 
+    cloudBtn.setTooltip ("Work away from home: SEND HOME from your laptop to your home computer");
+    cloudBtn.onClick = [this] { openCloud(); };
+    addAndMakeVisible (cloudBtn);
+
     cancelBtn.setTooltip ("Cancel");
     cancelBtn.onClick = [this] { processor.jobs.cancelAll(); };
     addChildComponent (cancelBtn);
@@ -49,6 +53,10 @@ SnaggerEditor::SnaggerEditor (SnaggerProcessor& p)
     addChildComponent (library);
     addAndMakeVisible (tray);
     addChildComponent (settingsPanel);
+    addChildComponent (cloudPanel);
+    cloudPanel.onChanged = [this] { cloudChanged(); };
+    processor.getCloud().addListener (this);
+    cloudChanged();
     addAndMakeVisible (toasts);
 
     processor.onNotify = [safe = juce::Component::SafePointer<SnaggerEditor> (this)] (const juce::String& m, bool err)
@@ -82,6 +90,7 @@ SnaggerEditor::SnaggerEditor (SnaggerProcessor& p)
 SnaggerEditor::~SnaggerEditor()
 {
     processor.jobs.removeChangeListener (this);
+    processor.getCloud().removeListener (this);
     processor.onNotify = nullptr;
     processor.onRequestSettings = nullptr;
     setLookAndFeel (nullptr);
@@ -111,11 +120,44 @@ void SnaggerEditor::showTab (Tab t)
 
 void SnaggerEditor::openSettings()
 {
+    cloudPanel.close();
     settingsPanel.open();
     browse.setVisible (false);   // native web views always draw on top, so hide it under the overlay
     browse.pageVisibilityChanged (false);
     settingsPanel.toFront (false);
     toasts.toFront (false);
+}
+
+void SnaggerEditor::openCloud()
+{
+    settingsPanel.close();
+    cloudPanel.open();
+    browse.setVisible (false);   // native web views always draw on top, so hide it under the overlay
+    browse.pageVisibilityChanged (false);
+    cloudPanel.toFront (true);
+    toasts.toFront (false);
+}
+
+void SnaggerEditor::cloudChanged()
+{
+    const bool on = cloud::Link::isOn(), away = cloud::Link::isAway();
+    cloudWasOn = on;
+    cloudWasAway = away;
+    cloudBtn.on = on;
+    cloudBtn.dot = on && away && processor.getCloud().readyToClear() > 0;
+    cloudBtn.setTooltip (! on ? "Work away from home: SEND HOME from your laptop to your home computer"
+                              : away ? "The cloud is on (this is your laptop): SEND HOME, and what's reached home"
+                                     : "The cloud is on (this is your home computer): snags from your laptop land in LIBRARY");
+    cloudBtn.repaint();
+    studio.updateCloud();
+    stems.updateCloud();
+}
+
+void SnaggerEditor::snagsArrived (const juce::Array<juce::File>& files)
+{
+    toast (files.size() == 1 ? "From your laptop: " + files[0].getFileNameWithoutExtension() + " (LIBRARY > Sent from the laptop)"
+                             : juce::String (files.size()) + " snags from your laptop are in LIBRARY > Sent from the laptop");
+    if (library.isVisible()) library.refresh();
 }
 
 void SnaggerEditor::toast (const juce::String& message, bool isError)
@@ -180,6 +222,11 @@ bool SnaggerEditor::keyPressed (const juce::KeyPress& k)
         settingsPanel.close();
         return true;
     }
+    if (k == juce::KeyPress::escapeKey && cloudPanel.isVisible())
+    {
+        cloudPanel.close();
+        return true;
+    }
 
     if (currentTab == Tab::studio && studio.handleKey (k))
         return true;
@@ -199,7 +246,24 @@ void SnaggerEditor::timerCallback()
     processor.outputLevel = processor.outputLevel.load() * 0.8f;
 
     // restore the browser when the settings overlay closes
-    if (! settingsPanel.isVisible() && currentTab == Tab::browse && ! browse.isVisible())
+    // the cloud turned on or off in another Grabber Audio app on this computer (Song Savant...): follow it
+    if (++cloudCheck >= 60)
+    {
+        cloudCheck = 0;
+        const bool on = cloud::Link::isOn(), away = cloud::Link::isAway();
+        if (on != cloudWasOn || away != cloudWasAway)
+        {
+            if (on) processor.getCloud().start();
+            cloudChanged();
+        }
+        else if (on && away)
+        {
+            const bool dot = processor.getCloud().readyToClear() > 0;
+            if (dot != cloudBtn.dot) { cloudBtn.dot = dot; cloudBtn.repaint(); }
+        }
+    }
+
+    if (! settingsPanel.isVisible() && ! cloudPanel.isVisible() && currentTab == Tab::browse && ! browse.isVisible())
     {
         browse.setVisible (true);
         browse.pageVisibilityChanged (true);
@@ -232,6 +296,7 @@ void SnaggerEditor::resized()
         page->setBounds (r);
 
     settingsPanel.setBounds (getLocalBounds());
+    cloudPanel.setBounds (getLocalBounds());
     toasts.setBounds (getLocalBounds().removeFromBottom (trayHeight + 130).removeFromRight (520));
 }
 
@@ -242,11 +307,13 @@ void SnaggerEditor::layoutHeader (juce::Rectangle<int> r)
     logoArea = r.removeFromLeft (300);
 
     gearBtn.setBounds (r.removeFromRight (40).withSizeKeepingCentre (38, 38));
+    r.removeFromRight (8);
+    cloudBtn.setBounds (r.removeFromRight (40).withSizeKeepingCentre (38, 38));
     r.removeFromRight (14);
 
     // status display: job HUD + output meter behind one glass window
     // the tabs get room for their full names first; the status display takes what's left
-    auto hudBox = r.removeFromRight (juce::jlimit (240, 438, r.getWidth() - 4 * 112 - 36));
+    auto hudBox = r.removeFromRight (juce::jlimit (190, 438, r.getWidth() - 4 * 112 - 36));
     hudGlass = hudBox.withSizeKeepingCentre (hudBox.getWidth(), 42);
     auto inner = hudBox.reduced (12, 0);
     outMeter.setBounds (inner.removeFromRight (64).withSizeKeepingCentre (64, 5));

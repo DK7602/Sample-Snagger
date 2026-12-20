@@ -42,6 +42,11 @@ public:
         saveBtn.onClick = [this] { actions::saveToLibrary (owner.getProcessor(), *clip); };
         addAndMakeVisible (saveBtn);
 
+        sendBtn.setTooltip ("SEND HOME: send this stem to your home computer's library, through your cloud");
+        sendBtn.onClick = [this] { actions::sendHome (owner.getProcessor(), *clip, 0, -1, "stem"); };
+        addChildComponent (sendBtn);
+        sendBtn.setVisible (cloud::Link::isAway());
+
         drag.makeFile = [this] { return actions::makeDragFile (owner.getProcessor(), *clip); };
         addAndMakeVisible (drag);
     }
@@ -107,6 +112,11 @@ public:
         right.removeFromRight (6);
         saveBtn.setBounds (right.removeFromRight (40).reduced (0, juce::jmax (0, (right.getHeight() - 36) / 2)));
         right.removeFromRight (6);
+        if (sendBtn.isVisible())
+        {
+            sendBtn.setBounds (r.removeFromRight (40).reduced (0, juce::jmax (0, (r.getHeight() - 36) / 2)));
+            r.removeFromRight (6);
+        }
         editBtn.setBounds (right.removeFromRight (66).reduced (0, juce::jmax (0, (right.getHeight() - 36) / 2)));
 
         waveArea = r.reduced (10, 0).toFloat();
@@ -186,6 +196,9 @@ private:
     IconButton playBtn { "play", icons::play(), {}, "gold" };
     juce::TextButton editBtn { "EDIT" };
     IconButton saveBtn { "save", icons::save(), {}, "gold" };
+public:
+    IconButton sendBtn { "sendhome", icons::home(), {}, "red" };     // SEND HOME (the cloud on, on the laptop)
+private:
     DragHandle drag { "DRAG" };
     WaveThumb thumb;
     juce::Rectangle<float> waveArea;
@@ -604,6 +617,17 @@ void StemsPage::updateClaw()
     }
     else
         claw.stop();
+}
+
+void StemsPage::updateCloud()
+{
+    const bool away = cloud::Link::isAway();
+    for (auto* l : lanes)
+        if (l->sendBtn.isVisible() != away)
+        {
+            l->sendBtn.setVisible (away);
+            l->resized();
+        }
 }
 
 bool StemsPage::areLanesFullyShown() const

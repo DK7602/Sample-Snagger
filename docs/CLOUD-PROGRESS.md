@@ -15,9 +15,9 @@ the owner).
         (`ga::toPortable` / `ga::fromPortable`, old paths through `ga::upgradePath`)
 - [x] 4. `Source/core/CloudSnags.*` (no UI): SEND HOME (FLAC blob + `snag.sample` item), the home computer downloads
         new ones into "<library>/Sent from the laptop" and marks them received, the laptop clears the cloud copies
-- [ ] 5. The CLOUD panel (header button, from Song Savant's `CloudPanel`): turn on (home / laptop), the code, status,
+- [x] 5. The CLOUD panel (header button, from Song Savant's `CloudPanel`): turn on (home / laptop), the code, status,
         SYNC NOW, snags on their way / at home, CLEAR CLOUD COPIES, TURN OFF HERE
-- [ ] 6. SEND HOME buttons (only when the cloud is on and this is the laptop): STUDIO (sample or selection), a pad's
+- [x] 6. SEND HOME buttons (only when the cloud is on and this is the laptop): STUDIO (sample or selection), a pad's
         chop, each stem, the tray's menu
 - [ ] 7. Tests (`testCloud`, with a fake cloud in the test runner): laptop sends, home receives into "Sent from the
         laptop", the laptop clears it; the drive rule; nothing happens while off; offline then catching up

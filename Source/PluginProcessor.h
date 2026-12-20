@@ -52,6 +52,8 @@ public:
     snag::Settings& getSettings()    { return services->settings; }
     snag::ToolManager& getTools()    { return services->tools; }
     snag::cloud::Link& getCloud()    { return services->cloud; }
+    /** false once this processor is gone (for work finishing on another thread). */
+    std::shared_ptr<std::atomic<bool>> getAliveFlag() const   { return aliveFlag; }
 
     //==============================================================================
     // Sampler (MIDI-playable chops) -- message thread

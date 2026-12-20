@@ -50,6 +50,20 @@ public:
         auto fmt  = content.removeFromRight (120.0f);
         auto len  = content.removeFromRight (80.0f);
 
+        // snags sent home from the laptop (the Grabber Audio Cloud): a small tag in front
+        if (e.file.getParentDirectory().getFileName() == cloud::sentFolderName)
+        {
+            const auto tagFont = ui (9.5f, true);
+            const juce::String tag ("FROM THE LAPTOP");
+            const float w = juce::GlyphArrangement::getStringWidth (tagFont, tag) + 14.0f;
+            auto t = content.removeFromLeft (w).withSizeKeepingCentre (w, 18.0f);
+            g.setColour (col::gold.withAlpha (0.16f));
+            g.fillRoundedRectangle (t, 4.0f);
+            g.setColour (col::goldLight);
+            g.setFont (tagFont);
+            g.drawText (tag, t, juce::Justification::centred);
+            content.removeFromLeft (10.0f);
+        }
         g.setColour (selected ? col::goldLight : col::text);
         g.setFont (ui (13.0f, selected));
         g.drawText (e.file.getFileNameWithoutExtension(), content, juce::Justification::centredLeft, true);

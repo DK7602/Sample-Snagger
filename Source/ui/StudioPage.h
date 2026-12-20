@@ -66,6 +66,9 @@ public:
     MidiDeck& getMidiDeck()             { return midiDeck; }
     SlicePads& getPads()                { return pads; }
 
+    /** The Grabber Audio Cloud was turned on / off, or home <-> laptop: SEND HOME shows only on the laptop. */
+    void updateCloud();
+
     /** AUTO CHOP / EQUAL with the chosen count (in the selection if there is one). */
     void autoChop();
     void equalChop();
@@ -131,6 +134,7 @@ private:
     IconButton zoomOutBtn { "zoomout", theme::icons::minus(), {}, "icon" };
     juce::TextButton fitBtn { "FIT" };
     IconButton saveBtn { "save", theme::icons::save(), "SAVE", "gold" };
+    IconButton sendBtn { "sendhome", theme::icons::home(), "SEND HOME", "red" };   // (the cloud on, on the laptop)
     DragHandle dragHandle;
 
     SlicePads pads;

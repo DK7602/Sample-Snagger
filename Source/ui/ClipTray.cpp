@@ -119,6 +119,8 @@ public:
         m.addItem (3, "Separate stems...");
         m.addSeparator();
         m.addItem (4, "Save to library");
+        if (cloud::Link::isAway())
+            m.addItem (8, "SEND HOME (to your home computer)");
         m.addItem (5, "Rename...");
         m.addItem (6, "Duplicate");
         m.addSeparator();
@@ -137,6 +139,7 @@ public:
                 case 2: proc.session.select (c.get()); tray.getContext().showTab (Tab::studio); break;
                 case 3: proc.session.select (c.get()); tray.getContext().showTab (Tab::stems); break;
                 case 4: actions::saveToLibrary (proc, *c); break;
+                case 8: actions::sendHome (proc, *c, 0, -1, c->isStem() ? "stem" : "sample"); break;
                 case 5:
                 {
                     auto* w = new juce::AlertWindow ("Rename", {}, juce::MessageBoxIconType::NoIcon);

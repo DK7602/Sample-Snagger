@@ -57,6 +57,13 @@ namespace snag::actions
     juce::File saveToLibrary (SnaggerProcessor&, const Clip& clip, int start = 0, int end = -1,
                               const juce::String& suffix = {});
 
+    /** SEND HOME (the Grabber Audio Cloud, on the laptop): sends (a range of) a clip, as you'd hear it, to the home
+        computer's library. what: "sample", "selection", "stem". Runs in the background and says how it went. */
+    void sendHome (SnaggerProcessor&, const Clip& clip, int start = 0, int end = -1, const juce::String& what = "sample",
+                   const juce::String& suffix = {});
+    /** SEND HOME for one chop (with its pad settings and the FX rack). */
+    void sendPadHome (SnaggerProcessor&, const Clip& clip, int padIndex);
+
     /** Makes a temporary WAV for dragging into a DAW. */
     juce::File makeDragFile (SnaggerProcessor&, const Clip& clip, int start = 0, int end = -1,
                              const juce::String& suffix = {});

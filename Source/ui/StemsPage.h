@@ -48,7 +48,9 @@ public:
     EditorContext& getContext()      { return ctx; }
     const juce::OwnedArray<StemLane>& getLanes() const { return lanes; }
     SeparationAnimation& getClaw()      { return claw; }
-    bool areLanesFullyShown() const;                // (after the claw's burst has faded them in)
+    bool areLanesFullyShown() const;
+    /** The Grabber Audio Cloud was turned on / off, or home <-> laptop: each stem's SEND HOME shows only on the laptop. */
+    void updateCloud();                // (after the claw's burst has faded them in)
     bool isMixPlaying = false;
 
 private:

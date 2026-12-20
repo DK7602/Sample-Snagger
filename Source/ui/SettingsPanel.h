@@ -43,6 +43,10 @@ private:
     juce::ComboBox cookiesBox, bitsBox;
     juce::Label libLabel;
     juce::TextButton libBtn { "CHANGE" };
+    // save snags straight to a folder on a drive (the SanDisk), kept by the drive, not its letter
+    juce::ToggleButton driveToggle { "SAVE THERE" };
+    juce::Label driveLabel;
+    juce::TextButton driveBtn { "CHOOSE" };
     juce::TextButton audioBtn { "AUDIO / MIDI SETTINGS" };
     juce::TextButton licencesBtn { "LICENCES" };
     void showLicences();

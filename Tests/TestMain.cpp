@@ -2191,6 +2191,79 @@ static void renderScreens (const juce::File& dir)
     savePng (*ed, dir.getChildFile ("5-settings.png"));
     ed->getSettingsPanel().close();
 
+    // the Grabber Audio Cloud: off, then on the laptop (some snags at home, some on their way) and at home
+    {
+        ed->showTab (Tab::studio);
+        ed->openCloud();
+        pump (200);
+        savePng (*ed, dir.getChildFile ("7-cloud-off.png"));
+        ed->getCloudPanel().close();
+
+        const auto shared = ga::sharedFolder();
+        const auto shotTmp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("SnaggerShotCloud");
+        shotTmp.deleteRecursively();
+        const auto homeF = shotTmp.getChildFile ("home"), laptopF = shotTmp.getChildFile ("laptop");
+        snagtest::FakeCloud fake;
+        auto& link = p->getCloud();
+        auto setup = [&] (const juce::String& name)
+        {
+            auto st = ga::loadSettings();
+            st.serverUrl = fake.url();
+            st.deviceName = name;
+            ga::saveSettings (st);
+        };
+        ga::setSharedFolderForTests (homeF);
+        setup ("Home PC");
+        juce::String code;
+        ga::startCloud (ga::Role::home, code);
+        ga::setSharedFolderForTests (laptopF);
+        setup ("Laptop");
+        ga::joinCloud (code, ga::Role::away);
+        auto send = [&] (const juce::String& name, const juce::String& what, double bpm, const juce::String& k, double secs)
+        {
+            cloud::SnagInfo info;
+            info.name = name; info.what = what; info.bpm = bpm; info.key = k;
+            link.sendHome (*edit::crop (*demo.mix, 0, (int) (44100 * secs)), info);
+        };
+        send ("Late Night Soul Loop", "sample", 92.0, "Am", 8.0);
+        send ("Late Night Soul Loop - chop 5", "chop", 92.0, "Am", 0.6);
+        link.sync.syncNow();
+        ga::setSharedFolderForTests (homeF);
+        link.sync.syncNow();
+        link.sync.syncNow();
+        pump (100);                                         // ("from your laptop" shows at home)
+        ga::setSharedFolderForTests (laptopF);
+        send ("Late Night Soul Loop - Vocals", "stem", 92.0, "Am", 6.0);
+        link.sync.syncNow();
+        send ("Sax phrase (cut)", "selection", 0.0, "C", 3.0);
+
+        if (ed->getCloudPanel().onChanged) ed->getCloudPanel().onChanged();
+        pump (100);
+        savePng (*ed, dir.getChildFile ("7b-studio-send-home.png"));
+        ed->openCloud();
+        pump (200);
+        savePng (*ed, dir.getChildFile ("7c-cloud-laptop.png"));
+        ed->getCloudPanel().close();
+
+        ga::setSharedFolderForTests (homeF);
+        if (ed->getCloudPanel().onChanged) ed->getCloudPanel().onChanged();
+        ed->openCloud();
+        pump (200);
+        savePng (*ed, dir.getChildFile ("7d-cloud-home.png"));
+        ed->getCloudPanel().close();
+        ed->showTab (Tab::library);
+        pump (200);
+        savePng (*ed, dir.getChildFile ("7e-library-sent-from-laptop.png"));
+
+        link.sync.stopBackground();
+        ga::leaveCloud();
+        ga::setSharedFolderForTests (laptopF);
+        ga::leaveCloud();
+        ga::setSharedFolderForTests (shared);
+        p->getSettings().setLibraryDir (libDir);
+        if (ed->getCloudPanel().onChanged) ed->getCloudPanel().onChanged();
+    }
+
     ed->showTab (Tab::studio);
     ed->toast ("Snagged in HQ: Late Night Soul Loop");
     pump (150);

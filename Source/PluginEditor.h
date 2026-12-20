@@ -10,13 +10,15 @@
 #include "ui/LibraryPage.h"
 #include "ui/SettingsPanel.h"
 #include "ui/ClipTray.h"
+#include "ui/CloudPanel.h"
 
 //==============================================================================
 class SnaggerEditor final : public juce::AudioProcessorEditor,
                             public snag::EditorContext,
                             public juce::FileDragAndDropTarget,
                             private juce::Timer,
-                            private juce::ChangeListener
+                            private juce::ChangeListener,
+                            private snag::cloud::Link::Listener
 {
 public:
     explicit SnaggerEditor (SnaggerProcessor&);
@@ -46,11 +48,19 @@ public:
     snag::StudioPage& getStudioPage()     { return studio; }
     snag::StemsPage& getStemsPage()       { return stems; }
     snag::SettingsPanel& getSettingsPanel() { return settingsPanel; }
+    snag::CloudPanel& getCloudPanel()     { return cloudPanel; }
+    snag::LibraryPage& getLibraryPage()   { return library; }
+    void openCloud();
 
 private:
     void timerCallback() override;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void layoutHeader (juce::Rectangle<int>);
+    // the Grabber Audio Cloud
+    void cloudChanged() override;
+    void snagsArrived (const juce::Array<juce::File>&) override;
+    bool cloudWasOn = false, cloudWasAway = false;
+    int cloudCheck = 0;
 
     SnaggerProcessor& processor;
     juce::SharedResourcePointer<snag::SnaggerLookAndFeel> lnf;
@@ -58,6 +68,7 @@ private:
     // header
     juce::OwnedArray<juce::TextButton> tabButtons;
     snag::IconButton gearBtn   { "settings", snag::theme::icons::gear(), {}, "chip" };
+    snag::CloudButton cloudBtn;
     snag::IconButton cancelBtn { "cancel", snag::theme::icons::close(), {}, "icon" };
     snag::LevelMeter outMeter;
     juce::Rectangle<int> headerArea, headerPanel, hudArea, logoArea, tabsArea, hudGlass;
@@ -73,6 +84,7 @@ private:
     snag::LibraryPage library;
     snag::ClipTray    tray;
     snag::SettingsPanel settingsPanel;
+    snag::CloudPanel cloudPanel;
     snag::ToastOverlay toasts;
     juce::TooltipWindow tooltips { this, 700 };
 

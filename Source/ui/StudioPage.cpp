@@ -2,6 +2,7 @@
 #include "../PluginProcessor.h"
 #include "../Actions.h"
 #include "../core/EditOps.h"
+#include "../core/AudioFileIO.h"
 
 namespace snag
 {
@@ -126,6 +127,31 @@ void SlicePads::timerCallback()
 
 void SlicePads::mouseDown (const juce::MouseEvent& e)
 {
+    if (e.mods.isPopupMenu() && clip != nullptr && padAt (e.getPosition()) >= 0)
+    {
+        const int idx = padAt (e.getPosition());
+        juce::PopupMenu m;
+        m.addItem (1, "Save this chop to the library");
+        if (cloud::Link::isAway())
+            m.addItem (2, "SEND HOME: this chop to your home computer");
+        juce::Component::SafePointer<SlicePads> safe (this);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, idx] (int r)
+        {
+            if (safe == nullptr || safe->clip == nullptr) return;
+            if (r == 1)
+            {
+                if (auto a = actions::renderPadForExport (safe->proc, *safe->clip, idx))
+                {
+                    auto dir = safe->proc.getSettings().getSaveDir();
+                    auto f = audioio::uniqueFile (dir, safe->clip->name + " - chop " + juce::String (idx + 1));
+                    if (audioio::writeWav (*a, f, safe->proc.getSettings().getExportBitDepth(), 0, a->getNumSamples()))
+                        actions::notify (safe->proc, "Saved: " + f.getFileName());
+                }
+            }
+            else if (r == 2) actions::sendPadHome (safe->proc, *safe->clip, idx);
+        });
+        return;
+    }
     pressed = padAt (e.getPosition());
     dragStarted = false;
     if (pressed >= 0)
@@ -160,6 +186,17 @@ void SlicePads::mouseUp (const juce::MouseEvent&)
         proc.sendUiNote (proc.rootNote.load() + pressed, 0.0f);
     pressed = -1;
     repaint();
+}
+
+void StudioPage::updateCloud()
+{
+    const bool away = cloud::Link::isAway();
+    if (sendBtn.isVisible() != away)
+    {
+        sendBtn.setVisible (away);
+        resized();
+        repaint();
+    }
 }
 
 //==============================================================================
@@ -250,6 +287,16 @@ StudioPage::StudioPage (EditorContext& c)
         actions::saveToLibrary (proc, *clip, selStartOrZero(), selEndOrAll(), wave.hasSelection() ? " (cut)" : "");
     };
     addAndMakeVisible (saveBtn);
+
+    sendBtn.setTooltip ("Send the selection (or whole sample) to your home computer's library, through your cloud");
+    sendBtn.onClick = [this]
+    {
+        if (clip == nullptr) return;
+        actions::sendHome (proc, *clip, selStartOrZero(), selEndOrAll(), wave.hasSelection() ? "selection" : "sample",
+                           wave.hasSelection() ? " (cut)" : "");
+    };
+    addChildComponent (sendBtn);
+    sendBtn.setVisible (cloud::Link::isAway());
 
     dragHandle.makeFile = [this]
     {
@@ -1205,6 +1252,11 @@ void StudioPage::resized()
     dragHandle.setBounds (transport.removeFromRight (220));
     transport.removeFromRight (8);
     saveBtn.setBounds (transport.removeFromRight (92));
+    if (sendBtn.isVisible())
+    {
+        transport.removeFromRight (8);
+        sendBtn.setBounds (transport.removeFromRight (132));
+    }
     transport.removeFromRight (14);
     readoutGlass = transport;
     transport = transport.reduced (12, 0);

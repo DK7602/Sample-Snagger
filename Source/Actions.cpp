@@ -5,6 +5,7 @@
 #include "core/EditOps.h"
 #include "core/QuickSplit.h"
 #include "core/AiStems.h"
+#include "core/KeyDetect.h"
 
 namespace snag::actions
 {
@@ -736,6 +737,49 @@ juce::File saveToLibrary (SnaggerProcessor& p, const Clip& clip, int start, int 
     }
     notify (p, "Couldn't save to " + dir.getFullPathName(), true);
     return {};
+}
+
+static void sendAudioHome (SnaggerProcessor& p, AudioData::Ptr audio, const Clip& clip, const juce::String& name, const juce::String& what)
+{
+    if (audio == nullptr) return;
+    cloud::SnagInfo info;
+    info.name = name;
+    info.what = what;
+    // the tempo and key of what's sent (after the LENGTH and PITCH knobs)
+    if (clip.bpm > 0.0) info.bpm = clip.bpm / juce::jmax (0.01, clip.adjust.length);
+    if (clip.keyTonic >= 0)
+    {
+        key::Key k;
+        k.tonic = clip.keyTonic;
+        k.minor = clip.keyMinor;
+        info.key = key::name (k.transposed (juce::roundToInt (clip.adjust.semitones)));
+    }
+    if (clip.kind.isNotEmpty()) info.tags.add (clip.kind);
+    if (clip.stemName.isNotEmpty()) info.tags.add (clip.stemName);
+    if (what != "sample" && what != "selection") info.tags.addIfNotAlreadyThere (what);
+
+    auto* link = &p.getCloud();
+    auto alive = p.getAliveFlag();
+    juce::Thread::launch ([&p, link, alive, audio, info]
+    {
+        const auto problem = link->sendHome (*audio, info);
+        juce::MessageManager::callAsync ([&p, alive, problem, name = info.name]
+        {
+            if (! alive->load()) return;
+            if (problem.isEmpty()) notify (p, "Sending home: " + name + " (it lands in your home computer's library)");
+            else notify (p, problem, true);
+        });
+    });
+}
+
+void sendHome (SnaggerProcessor& p, const Clip& clip, int start, int end, const juce::String& what, const juce::String& suffix)
+{
+    sendAudioHome (p, renderForExport (p, clip, start, end), clip, clip.name + suffix, what);
+}
+
+void sendPadHome (SnaggerProcessor& p, const Clip& clip, int padIndex)
+{
+    sendAudioHome (p, renderPadForExport (p, clip, padIndex), clip, clip.name + " - chop " + juce::String (padIndex + 1), "chop");
 }
 
 juce::File makeDragFile (SnaggerProcessor& p, const Clip& clip, int start, int end, const juce::String& suffix)

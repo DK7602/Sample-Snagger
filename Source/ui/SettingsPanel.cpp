@@ -198,6 +198,46 @@ SettingsPanel::SettingsPanel (EditorContext& c) : ctx (c), proc (c.getProcessor(
     };
     addAndMakeVisible (libBtn);
 
+    driveToggle.setColour (juce::ToggleButton::textColourId, col::text);
+    driveToggle.setColour (juce::ToggleButton::tickColourId, col::gold);
+    driveToggle.setTooltip ("SAVE writes straight into a folder on your portable drive (like your SanDisk), so the samples are "
+                            "already with your others - nothing needs to travel. The drive is found whatever letter it gets.");
+    driveToggle.setToggleState (proc.getSettings().getSaveToDrive(), juce::dontSendNotification);
+    driveToggle.onClick = [this]
+    {
+        if (driveToggle.getToggleState() && ! proc.getSettings().getDriveFolder().chosen)
+        {
+            driveToggle.setToggleState (false, juce::dontSendNotification);
+            driveBtn.triggerClick();
+            return;
+        }
+        proc.getSettings().setSaveToDrive (driveToggle.getToggleState());
+        updateRows();
+    };
+    addAndMakeVisible (driveToggle);
+    driveLabel.setFont (ui (11.5f, true));
+    driveLabel.setColour (juce::Label::textColourId, col::goldPale);
+    driveLabel.setMinimumHorizontalScale (0.6f);
+    addAndMakeVisible (driveLabel);
+    driveBtn.onClick = [this]
+    {
+        auto start = proc.getSettings().getDriveFolder().folder;
+        chooser = std::make_unique<juce::FileChooser> ("Choose a folder on your drive for your snags",
+                                                       start != juce::File() ? start : proc.getSettings().getLibraryDir());
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                              [this] (const juce::FileChooser& fc)
+        {
+            if (fc.getResult().isDirectory())
+            {
+                proc.getSettings().setDriveFolder (fc.getResult());
+                proc.getSettings().setSaveToDrive (true);
+                driveToggle.setToggleState (true, juce::dontSendNotification);
+                updateRows();
+            }
+        });
+    };
+    addAndMakeVisible (driveBtn);
+
     audioBtn.onClick = []
     {
         standalone::showAudioSettings();
@@ -241,6 +281,13 @@ void SettingsPanel::updateRows()
 {
     for (auto* r : rows) r->update();
     libLabel.setText (proc.getSettings().getLibraryDir().getFullPathName(), juce::dontSendNotification);
+    const auto d = proc.getSettings().getDriveFolder();
+    const auto name = d.label.isNotEmpty() ? d.label : juce::String ("your drive");
+    driveLabel.setText (! d.chosen ? juce::String ("Pick a folder on your portable drive (your SanDisk): SAVE then goes straight there while it's plugged in")
+                        : d.connected ? d.folder.getFullPathName() + "   (" + name + ", plugged in)"
+                                      : name + " isn't plugged in: SAVE uses the library folder meanwhile",
+                        juce::dontSendNotification);
+    driveLabel.setColour (juce::Label::textColourId, d.chosen && ! d.connected ? col::redHot : col::goldPale);
 }
 
 void SettingsPanel::mouseDown (const juce::MouseEvent& e)
@@ -283,6 +330,15 @@ void SettingsPanel::resized()
     lib.removeFromRight (10);
     lib.removeFromLeft (110);
     libLabel.setBounds (lib);
+
+    r.removeFromTop (6);
+    auto drive = r.removeFromTop (30);
+    driveBtn.setBounds (drive.removeFromRight (100).reduced (0, 1));
+    drive.removeFromRight (10);
+    drive.removeFromLeft (110);
+    driveToggle.setBounds (drive.removeFromLeft (130));
+    drive.removeFromLeft (8);
+    driveLabel.setBounds (drive);
 
     licencesBtn.setBounds (card.reduced (24, 16).removeFromBottom (32).removeFromRight (96).reduced (0, 5));
 }
@@ -334,6 +390,7 @@ void SettingsPanel::paint (juce::Graphics& g)
     g.setColour (col::textDim);
     g.setFont (ui (11.5f, true));
     g.drawText ("LIBRARY FOLDER", juce::Rectangle<float> (r.getX(), (float) libLabel.getY(), 110.0f, (float) libLabel.getHeight()), juce::Justification::centredLeft);
+    g.drawText ("SAVE TO DRIVE", juce::Rectangle<float> (r.getX(), (float) driveLabel.getY(), 110.0f, (float) driveLabel.getHeight()), juce::Justification::centredLeft);
 
     g.setColour (col::textFaint);
     g.setFont (ui (10.5f));
