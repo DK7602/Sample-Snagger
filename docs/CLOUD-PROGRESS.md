@@ -19,10 +19,22 @@ the owner).
         SYNC NOW, snags on their way / at home, CLEAR CLOUD COPIES, TURN OFF HERE
 - [x] 6. SEND HOME buttons (only when the cloud is on and this is the laptop): STUDIO (sample or selection), a pad's
         chop, each stem, the tray's menu
-- [ ] 7. Tests (`testCloud`, with a fake cloud in the test runner): laptop sends, home receives into "Sent from the
+- [x] 7. Tests (`testCloud`, with a fake cloud in the test runner): laptop sends, home receives into "Sent from the
         laptop", the laptop clears it; the drive rule; nothing happens while off; offline then catching up
-- [ ] 8. Release 1.6.0: README "Working away from home", screenshots looked at, CI green on Windows / macOS / Linux
+- [x] 8. Release 1.6.0: README "Working away from home", screenshots looked at, CI green on Windows / macOS / Linux
 
 ## Notes for whoever carries on
 - The module copy is Song Savant's (`ThirdParty/grabber_cloud`, module version 1.0.0, from Song Savant commit
   58cf8e4). Change the module in Grabber-Audio-Cloud first, then copy it here.
+- Step 5 is done: Sample Snagger 1.6.0, 241 checks (the cloud's included, with a pretend cloud in the test runner:
+  `Tests/FakeCloud.h`), CI green on Windows, macOS and Linux before the release.
+- How it fits together: `Source/core/CloudSnags.*` (`snag::cloud::Link`, one per program in `SharedServices`),
+  `Source/ui/CloudPanel.*` (the header's cloud button), SEND HOME in `actions::sendHome` / `sendPadHome`. The item
+  (`snag.sample`, id `snag-<first 40 of the FLAC's SHA-256>`) carries `file` (the blob's hash), `what`, `bpm`, `key`,
+  `tags`, `seconds`, `bytes`, `sent`, `fromComputer`, `fromDevice`, and once home has it `received`, `receivedBy`,
+  `receivedAs`, `receivedAt` (home saves it back with last-write-wins). The laptop's CLEAR CLOUD COPIES removes the
+  item and asks the cloud to delete the blob (best effort: the cloud also tidies blobs nothing refers to after 30 days).
+- Home downloads only while Sample Snagger (the app or a plug-in) is open there; a download that failed is tried again
+  at the next sync or start.
+- Not tried on the owner's two computers yet (they weren't at hand): the first real check is turning it on at home,
+  joining on the laptop, SEND HOME, and seeing it arrive in LIBRARY > Sent from the laptop.
