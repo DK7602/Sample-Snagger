@@ -2,6 +2,7 @@
 
 #include "Settings.h"
 #include "Jobs.h"
+#include "CloudSnags.h"
 #include <juce_events/juce_events.h>
 
 namespace snag
@@ -88,10 +89,11 @@ private:
 /** Objects shared by every Sample Snagger instance in the process. */
 struct SharedServices
 {
-    SharedServices() : tools (settings) {}
+    SharedServices() : tools (settings), cloud (settings) {}
 
     Settings settings;
     ToolManager tools;
+    cloud::Link cloud;          // the Grabber Audio Cloud (SEND HOME): does nothing until it's turned on
 };
 
 } // namespace snag

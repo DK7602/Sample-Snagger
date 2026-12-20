@@ -724,11 +724,14 @@ juce::File saveToLibrary (SnaggerProcessor& p, const Clip& clip, int start, int 
 {
     auto a = renderForExport (p, clip, start, end);
     if (a == nullptr) return {};
-    auto dir = p.getSettings().getLibraryDir();
+    auto dir = p.getSettings().getSaveDir();
     auto f = audioio::uniqueFile (dir, clip.name + suffix);
     if (audioio::writeWav (*a, f, p.getSettings().getExportBitDepth(), 0, a->getNumSamples()))
     {
-        notify (p, "Saved to library: " + f.getFileName());
+        const auto drive = p.getSettings().getDriveFolder();
+        const bool onDrive = drive.connected && dir == drive.folder && dir != p.getSettings().getLibraryDir();
+        notify (p, (onDrive ? "Saved to " + (drive.label.isNotEmpty() ? drive.label : juce::String ("your drive")) + ": "
+                            : juce::String ("Saved to library: ")) + f.getFileName());
         return f;
     }
     notify (p, "Couldn't save to " + dir.getFullPathName(), true);

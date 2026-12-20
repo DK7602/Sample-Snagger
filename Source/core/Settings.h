@@ -29,8 +29,25 @@ public:
     Settings();
     ~Settings();
 
+    /** The sample library. Kept by its drive, not the drive letter (ga::toPortable), so a library on the SanDisk is
+        found whatever letter Windows gives it; when that drive isn't plugged in, the default library is used. */
     juce::File getLibraryDir() const;
     void setLibraryDir (const juce::File&);
+
+    /** "Save snags to a drive": SAVE (and SAVE ALL STEMS) write into a folder on a drive (the SanDisk) instead of the
+        library while that drive is plugged in, so nothing needs to travel. */
+    struct DriveFolder
+    {
+        juce::File folder;          // where it is on this computer (empty: not plugged in, or none chosen)
+        juce::String label;         // the drive's name ("SanDisk Extreme")
+        bool chosen = false, connected = false;
+    };
+    bool getSaveToDrive() const;
+    void setSaveToDrive (bool);
+    DriveFolder getDriveFolder() const;
+    void setDriveFolder (const juce::File&);
+    /** Where SAVE writes: the drive folder when that's on and plugged in, else the library. */
+    juce::File getSaveDir() const;
 
     juce::String getCookiesBrowser() const;        // "", "chrome", "firefox", "safari", "edge", "brave"
     void setCookiesBrowser (const juce::String&);

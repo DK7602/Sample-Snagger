@@ -5,6 +5,27 @@
 
 using namespace snag;
 
+namespace
+{
+    // "Only what you have": the other Grabber Audio apps see Sample Snagger is on this computer (the app or the plug-in)
+    void markSampleSnaggerInstalled (juce::AudioProcessor::WrapperType type)
+    {
+        if (type == juce::AudioProcessor::wrapperType_Undefined) return;      // (the tests: not an app or a plug-in)
+        auto format = ga::Format::standalone;
+        auto file = juce::File::getSpecialLocation (juce::File::currentApplicationFile);
+        if (type != juce::AudioProcessor::wrapperType_Standalone)
+        {
+            format = type == juce::AudioProcessor::wrapperType_AudioUnit ? ga::Format::au
+                   : type == juce::AudioProcessor::wrapperType_LV2 ? ga::Format::lv2 : ga::Format::vst3;
+            // the plug-in's own file, or the bundle (Sample Snagger.vst3) it's inside
+            file = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
+            for (auto f = file; f.getParentDirectory() != f; f = f.getParentDirectory())
+                if (f.hasFileExtension ("vst3;component;lv2")) { file = f; break; }
+        }
+        ga::markInstalled (ga::apps::sampleSnagger, SNAGGER_VERSION, format, file);
+    }
+}
+
 //==============================================================================
 juce::AudioProcessor::BusesProperties SnaggerProcessor::makeBuses()
 {
@@ -32,6 +53,9 @@ SnaggerProcessor::SnaggerProcessor()
 
     writerThread.startThread();
     startTimer (1000);
+
+    markSampleSnaggerInstalled (wrapperType);
+    getCloud().start();          // (nothing happens unless the cloud is on)
 }
 
 SnaggerProcessor::~SnaggerProcessor()

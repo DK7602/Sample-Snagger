@@ -1,4 +1,5 @@
 #include "Settings.h"
+#include <grabber_cloud/grabber_cloud.h>
 
 namespace snag
 {
@@ -76,12 +77,58 @@ Settings::~Settings()
 juce::File Settings::getLibraryDir() const
 {
     auto p = props->getValue ("libraryDir");
-    juce::File f = p.isNotEmpty() && juce::File::isAbsolutePath (p) ? juce::File (p) : paths::defaultLibraryDir();
+    juce::File f;
+    if (p.isNotEmpty())
+    {
+        // (a full path from before 1.6: kept by its drive from now on)
+        if (! ga::isPortable (p) && juce::File::isAbsolutePath (p))
+        {
+            const auto upgraded = ga::upgradePath (p);
+            if (upgraded != p) props->setValue ("libraryDir", upgraded);
+            p = upgraded;
+        }
+        const auto found = ga::fromPortable (p);
+        if (found.connected && found.file != juce::File() && juce::File::isAbsolutePath (found.file.getFullPathName()))
+            f = found.file;
+    }
+    if (f == juce::File())
+        f = paths::defaultLibraryDir();
     f.createDirectory();
     return f;
 }
 
-void Settings::setLibraryDir (const juce::File& f)       { props->setValue ("libraryDir", f.getFullPathName()); }
+void Settings::setLibraryDir (const juce::File& f)       { props->setValue ("libraryDir", ga::toPortable (f)); }
+
+bool Settings::getSaveToDrive() const                     { return props->getBoolValue ("saveToDrive", false); }
+void Settings::setSaveToDrive (bool b)                    { props->setValue ("saveToDrive", b); }
+void Settings::setDriveFolder (const juce::File& f)       { props->setValue ("driveFolder", ga::toPortable (f)); }
+
+Settings::DriveFolder Settings::getDriveFolder() const
+{
+    DriveFolder d;
+    const auto stored = props->getValue ("driveFolder");
+    if (stored.isEmpty()) return d;
+    d.chosen = true;
+    const auto found = ga::fromPortable (stored);
+    d.label = found.volumeLabel;
+    d.connected = found.connected && found.file != juce::File() && found.file.getParentDirectory().exists();
+    if (d.connected) d.folder = found.file;
+    if (d.label.isEmpty() && d.connected)
+        for (auto& v : ga::volumes())
+            if (! v.system && d.folder.isAChildOf (v.root)) d.label = v.label;
+    return d;
+}
+
+juce::File Settings::getSaveDir() const
+{
+    if (getSaveToDrive())
+    {
+        const auto d = getDriveFolder();
+        if (d.connected && (d.folder.isDirectory() || d.folder.createDirectory()))
+            return d.folder;
+    }
+    return getLibraryDir();
+}
 
 juce::String Settings::getCookiesBrowser() const          { return props->getValue ("cookiesBrowser", ""); }
 void Settings::setCookiesBrowser (const juce::String& s)  { props->setValue ("cookiesBrowser", s); }

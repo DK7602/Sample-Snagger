@@ -51,6 +51,7 @@ public:
 
     snag::Settings& getSettings()    { return services->settings; }
     snag::ToolManager& getTools()    { return services->tools; }
+    snag::cloud::Link& getCloud()    { return services->cloud; }
 
     //==============================================================================
     // Sampler (MIDI-playable chops) -- message thread

@@ -78,6 +78,11 @@ if(SNAGGER_BUILTIN_AI)
 endif()
 
 # ------------------------------------------------------------------------------------------------
+# The Grabber Audio Cloud's shared piece (a copy: ThirdParty/grabber_cloud/README.md)
+# ------------------------------------------------------------------------------------------------
+juce_add_module(${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/grabber_cloud)
+
+# ------------------------------------------------------------------------------------------------
 # Plug-in formats
 # ------------------------------------------------------------------------------------------------
 set(SNAGGER_FORMATS Standalone VST3)
@@ -162,6 +167,7 @@ set(SNAGGER_SOURCES
     Source/core/OnnxLite.cpp
     Source/core/AudioToMidi.cpp
     Source/core/BackgroundWork.cpp
+    Source/core/CloudSnags.cpp
     Source/ui/Theme.cpp
     Source/ui/Widgets.cpp
     Source/ui/WaveformView.cpp
@@ -180,6 +186,7 @@ target_include_directories(SnaggerShared INTERFACE Source)
 target_link_libraries(SnaggerShared INTERFACE
     SnaggerBinaryData
     signalsmith-stretch
+    grabber_cloud
     juce::juce_audio_utils
     juce::juce_audio_formats
     juce::juce_dsp
@@ -189,6 +196,7 @@ target_link_libraries(SnaggerShared INTERFACE
     juce::juce_recommended_warning_flags)
 
 set(SNAGGER_DEFS
+    SNAGGER_VERSION="${PROJECT_VERSION}"
     JUCE_WEB_BROWSER=$<IF:$<BOOL:${SNAGGER_WEB_BROWSER}>,1,0>
     JUCE_USE_CURL=1
     JUCE_USE_MP3AUDIOFORMAT=1

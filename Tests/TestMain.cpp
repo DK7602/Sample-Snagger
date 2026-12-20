@@ -19,6 +19,8 @@
 #include "../Source/core/PadFx.h"
 #include "../Source/core/FxRack.h"
 #include "../Source/core/AudioToMidi.h"
+#include "../Source/core/CloudSnags.h"
+#include "FakeCloud.h"
 #include <iostream>
 #include <thread>
 #include <set>
@@ -1833,6 +1835,209 @@ static void savePng (juce::Component& c, const juce::File& f, float scale = 1.0f
     std::cout << "  shot  " << f.getFullPathName() << "\n";
 }
 
+//==============================================================================
+// The Grabber Audio Cloud: SEND HOME from the laptop, received at home, the cloud copy cleared; the drive rule.
+static AudioData::Ptr makeTone (double sr, double seconds, float hz)
+{
+    juce::AudioBuffer<float> b (2, (int) (sr * seconds));
+    for (int i = 0; i < b.getNumSamples(); ++i)
+    {
+        const float v = 0.4f * std::sin ((float) i * 2.0f * juce::MathConstants<float>::pi * hz / (float) sr);
+        b.setSample (0, i, v);
+        b.setSample (1, i, v * 0.8f);
+    }
+    return AudioData::make (std::move (b), sr);
+}
+
+static void testCloud (const juce::File& tmp)
+{
+    std::cout << "\n[The Grabber Audio Cloud: working away from home]\n";
+    namespace cl = snag::cloud;
+    const auto testShared = ga::sharedFolder();
+    juce::SharedResourcePointer<SharedServices> services;
+    auto& settings = services->settings;
+    // (the runner's own settings file: put back what this test changes)
+    const auto oldLib = settings.getProps().getValue ("libraryDir");
+    const auto oldToDrive = settings.getProps().getValue ("saveToDrive");
+    const auto oldDrive = settings.getProps().getValue ("driveFolder");
+
+    // ---- nothing happens until it's turned on
+    CHECK (testShared.getFullPathName().contains ("snagger-tests"), "the tests use a made-up Grabber Audio folder, never the real one");
+    CHECK (! cl::Link::isOn() && ! cl::Link::isAway() && ! cl::Link::isHome(), "the cloud starts off");
+    CHECK (services->cloud.sendHome (*makeTone (44100.0, 0.5, 220.0f), {}).isNotEmpty(), "SEND HOME does nothing while the cloud is off");
+    CHECK (! ga::isInstalled (ga::apps::sampleSnagger), "the test runner doesn't mark Sample Snagger installed (only the app and the plug-in do)");
+    ga::markInstalled (ga::apps::sampleSnagger, SNAGGER_VERSION, ga::Format::standalone, juce::File::getSpecialLocation (juce::File::currentExecutableFile));
+    CHECK (ga::isInstalled (ga::apps::sampleSnagger) && ga::installedApps().contains ("snag"), "markInstalled (\"snag\"): the other apps see Sample Snagger");
+    CHECK (! ga::isInstalled (ga::apps::songSavant), "an app that isn't on this computer isn't installed");
+
+    // ---- the drive rule: folders are kept by the drive, not its letter
+    {
+        const auto home = tmp.getChildFile ("home-folder");
+        home.createDirectory();
+        ga::setHomeForTests (home);                                 // (on a Mac the temp folder is inside home)
+        const auto letterE = tmp.getChildFile ("E"), letterD = tmp.getChildFile ("D");
+        letterE.getChildFile ("Snags").createDirectory();
+        letterD.getChildFile ("Snags").createDirectory();
+        juce::File root = letterE;
+        bool plugged = true;
+        ga::setVolumesForTests ([&root, &plugged]
+        {
+            std::vector<ga::Volume> v;
+            if (plugged) v.push_back ({ "1A2B-3C4D", "SanDisk Extreme", root, false, true });
+            return v;
+        });
+        settings.setDriveFolder (letterE.getChildFile ("Snags"));
+        settings.setSaveToDrive (true);
+        const auto stored = settings.getProps().getValue ("driveFolder");
+        CHECK (stored.startsWith ("vol|1A2B-3C4D|SanDisk Extreme|") && ! stored.contains (letterE.getFullPathName()),
+               "the drive folder is kept as \"on the SanDisk, in Snags\" (" + stored + ")");
+        auto d = settings.getDriveFolder();
+        CHECK (d.connected && d.folder == letterE.getChildFile ("Snags") && d.label == "SanDisk Extreme", "found on the drive's letter (E:)");
+        root = letterD;
+        d = settings.getDriveFolder();
+        CHECK (d.connected && d.folder == letterD.getChildFile ("Snags"), "the same drive with another letter (D:): still found");
+        CHECK (settings.getSaveDir() == letterD.getChildFile ("Snags"), "SAVE goes straight to the drive while it's plugged in");
+        plugged = false;
+        d = settings.getDriveFolder();
+        CHECK (! d.connected && d.chosen && d.label == "SanDisk Extreme", "unplugged: \"not connected\", never forgotten");
+        CHECK (settings.getSaveDir() == settings.getLibraryDir(), "unplugged: SAVE goes to the library instead");
+        plugged = true;
+        settings.setSaveToDrive (false);
+        CHECK (settings.getSaveDir() == settings.getLibraryDir(), "the setting off: SAVE goes to the library");
+
+        // a library on the drive, saved by an older version as a full path: moves over to the drive form
+        settings.getProps().setValue ("libraryDir", letterD.getChildFile ("Library").getFullPathName());
+        CHECK (settings.getLibraryDir() == letterD.getChildFile ("Library"), "an old library path still works");
+        CHECK (settings.getProps().getValue ("libraryDir").startsWith ("vol|1A2B-3C4D|"), "and is kept by its drive from then on");
+        root = letterE;
+        CHECK (settings.getLibraryDir() == letterE.getChildFile ("Library"), "the library on the drive, under another letter: found");
+        plugged = false;
+        CHECK (settings.getLibraryDir() == paths::defaultLibraryDir(), "the library's drive unplugged: the default library meanwhile");
+        plugged = true;
+        settings.setLibraryDir (home.getChildFile ("Music").getChildFile ("Samples"));
+        CHECK (settings.getProps().getValue ("libraryDir") == "home|Music/Samples", "a library in your own folders: kept as \"home|...\"");
+        ga::setVolumesForTests (nullptr);
+        ga::setHomeForTests ({});
+    }
+
+    // ---- SEND HOME: the laptop to the home computer, through a pretend cloud
+    snagtest::FakeCloud fake;
+    CHECK (fake.running(), "the pretend cloud is listening (" + fake.url() + ")");
+    const auto homeFolder = tmp.getChildFile ("home-pc-grabber-audio"), laptopFolder = tmp.getChildFile ("laptop-grabber-audio");
+    const auto homeLibrary = tmp.getChildFile ("home-library");
+    auto onComputer = [&] (const juce::File& f) { ga::setSharedFolderForTests (f); };
+    auto setup = [&] (const juce::String& name)
+    {
+        auto s = ga::loadSettings();
+        s.serverUrl = fake.url();
+        s.deviceName = name;
+        ga::saveSettings (s);
+    };
+    cl::Link link (settings);
+
+    onComputer (homeFolder);
+    setup ("Home PC");
+    juce::String code;
+    const auto started = ga::startCloud (ga::Role::home, code);
+    CHECK (started.ok && code.length() == 20 && cl::Link::isHome(), "the home computer turns the cloud on and gets a code");
+
+    onComputer (laptopFolder);
+    setup ("Laptop");
+    CHECK (! cl::Link::isOn(), "the laptop is off until the code is typed");
+    CHECK (link.join ("not a code", ga::Role::away).isNotEmpty() && ! cl::Link::isOn(), "a wrong code: a plain message, still off");
+    CHECK (link.join (ga::showCode (code).toLowerCase(), ga::Role::away).isEmpty() && cl::Link::isAway(), "the laptop joins with the code (dashes and case don't matter)");
+    link.sync.stopBackground();                                 // (the test drives the syncing itself)
+
+    const auto tone = makeTone (44100.0, 3.0, 220.0f);
+    cl::SnagInfo info;
+    info.name = "Dusty Loop - chop 3";
+    info.what = "chop";
+    info.bpm = 90.0;
+    info.key = "Am";
+    info.tags = { "Download" };
+    CHECK (link.sendHome (*tone, info).isEmpty(), "SEND HOME on a chop");
+    CHECK (link.sendHome (*tone, info).isEmpty() && link.sentFromHere().size() == 1, "the same sound sent twice is one snag");
+    CHECK (link.waitingToGoUp() == 1 && link.readyToClear() == 0, "it waits to go up");
+    auto out = link.sync.folder().getChildFile ("Outgoing").findChildFiles (juce::File::findFiles, false, "*.flac");
+    CHECK (out.size() == 1 && out[0].getSize() < (juce::int64) tone->getNumSamples() * 2 * 3, "it travels as FLAC, smaller than a WAV ("
+                                                                                                + juce::String (out.isEmpty() ? 0 : (int) out[0].getSize()) + " bytes)");
+    // no internet: it waits and catches up
+    {
+        auto s = ga::loadSettings();
+        s.serverUrl = "http://127.0.0.1:9";
+        ga::saveSettings (s);
+        CHECK (! link.sync.syncNow() && link.waitingToGoUp() == 1 && fake.itemCount (cl::snagKind) == 0, "offline: it keeps waiting, nothing lost");
+        s.serverUrl = fake.url();
+        ga::saveSettings (s);
+    }
+    CHECK (link.sync.syncNow() && fake.itemCount (cl::snagKind) == 1 && fake.blobCount() == 1, "back online: the snag and its file are in the cloud");
+    CHECK (link.waitingToGoUp() == 0 && link.sentFromHere().size() == 1 && link.sentFromHere()[0].uploaded, "the laptop sees it's up");
+    CHECK (link.sync.folder().getChildFile ("Outgoing").findChildFiles (juce::File::findFiles, false, "*.flac").isEmpty(),
+           "the laptop's waiting copy is tidied away once it's up");
+
+    // the home computer: it comes down into the library, under "Sent from the laptop"
+    onComputer (homeFolder);
+    settings.setLibraryDir (homeLibrary);
+    CHECK (link.sentFolder() == homeLibrary.getChildFile ("Sent from the laptop"), "home: snags land in <library>/Sent from the laptop");
+    CHECK (link.sync.syncNow(), "home: syncs");
+    const auto arrived = homeLibrary.getChildFile ("Sent from the laptop").getChildFile ("Dusty Loop - chop 3 (90 BPM Am).flac");
+    CHECK (arrived.existsAsFile() && link.receivedCount() == 1, "home: it's in the library with its tempo and key in the name");
+    {
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (arrived));
+        bool same = r != nullptr && (int) r->lengthInSamples == tone->getNumSamples() && r->numChannels == 2 && juce::approximatelyEqual (r->sampleRate, 44100.0);
+        if (same)
+        {
+            juce::AudioBuffer<float> b (2, tone->getNumSamples());
+            r->read (&b, 0, b.getNumSamples(), 0, true, true);
+            for (int i = 0; i < b.getNumSamples(); i += 97)
+                same = same && std::abs (b.getSample (0, i) - tone->buffer.getSample (0, i)) < 1.0e-4f;
+        }
+        CHECK (same, "home: the sound is the same as the one sent (lossless)");
+    }
+    CHECK (link.sync.syncNow(), "home: tells the cloud it has it");
+    CHECK (link.sync.syncNow() && link.receivedCount() == 1
+           && homeLibrary.getChildFile ("Sent from the laptop").findChildFiles (juce::File::findFiles, false).size() == 1,
+           "home: syncing again doesn't download it twice");
+
+    // the laptop: it's home, so the cloud copy can go
+    onComputer (laptopFolder);
+    CHECK (link.sync.syncNow() && link.readyToClear() == 1, "laptop: it knows the snag reached home");
+    {
+        const auto s = link.sentFromHere();
+        CHECK (! s.empty() && s[0].receivedBy == "Home PC" && s[0].receivedAs == arrived.getFileName(), "laptop: which computer has it, and under what name");
+    }
+    CHECK (link.clearReceived() == 1, "laptop: CLEAR CLOUD COPIES");
+    for (int i = 0; i < 100 && (fake.itemCount (cl::snagKind) > 0 || fake.blobCount() > 0); ++i)
+        juce::Thread::sleep (50);
+    CHECK (fake.itemCount (cl::snagKind) == 0 && fake.blobCount() == 0, "the snag and its file are gone from the cloud");
+    CHECK (link.sentFromHere().empty() && link.readyToClear() == 0, "laptop: nothing left to clear");
+    CHECK (arrived.existsAsFile(), "the home computer keeps its copy");
+
+    // the code works like a password: never in a file's name
+    bool hidden = true;
+    for (auto* f : { &homeFolder, &laptopFolder, &homeLibrary })
+        for (auto& e : juce::RangedDirectoryIterator (*f, true, "*", juce::File::findFilesAndDirectories))
+            hidden = hidden && ! e.getFile().getFullPathName().contains (code);
+    for (auto* f : { &homeFolder, &laptopFolder })
+        hidden = hidden && ! f->getChildFile ("Cloud").getChildFile ("snag").getChildFile ("sync.json").loadFileAsString().contains (code);
+    CHECK (hidden, "the sync code is never in a file name or the sync copy");
+    CHECK (fake.codesSeen().size() == 1 && fake.codesSeen()[0] == code, "the cloud only ever heard the one code");
+
+    // off on this computer: the other one carries on
+    link.turnOff();
+    CHECK (! cl::Link::isOn(), "TURN OFF HERE: off on the laptop");
+    onComputer (homeFolder);
+    CHECK (cl::Link::isHome(), "the home computer is still on");
+    ga::leaveCloud();
+
+    onComputer (testShared);
+    settings.getProps().setValue ("libraryDir", oldLib);
+    settings.getProps().setValue ("saveToDrive", oldToDrive);
+    settings.getProps().setValue ("driveFolder", oldDrive);
+}
+
 static void renderScreens (const juce::File& dir)
 {
     std::cout << "\n[screenshots]\n";
@@ -2041,6 +2246,16 @@ int main (int argc, char** argv)
     tmp.deleteRecursively();
     tmp.createDirectory();
 
+    // the Grabber Audio Cloud's shared folder (settings, the installed apps): a made-up one, never the real one (also
+    // for any program the tests start: it reads the environment variable)
+    const auto sharedTest = tmp.getChildFile ("grabber-audio").getFullPathName();
+   #if JUCE_WINDOWS
+    _putenv_s ("GRABBER_AUDIO_TEST_FOLDER", sharedTest.toRawUTF8());
+   #else
+    setenv ("GRABBER_AUDIO_TEST_FOLDER", sharedTest.toRawUTF8(), 1);
+   #endif
+    ga::setSharedFolderForTests (juce::File (sharedTest));
+
     testEditOps();
     testResample();
     testChopping();
@@ -2061,6 +2276,7 @@ int main (int argc, char** argv)
     testSamplerSound();
     StudioDecksTester::run();
     testProcessAudio();
+    testCloud (tmp);
     if (args.contains ("--network"))
         testNetwork();
     if (args.contains ("--ai"))
