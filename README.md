@@ -121,6 +121,8 @@ Snagger, Key Compass) with **one sync code**.
 - **Then clear the cloud copies**: the laptop's cloud panel shows which snags are *at home* (and a red dot on the cloud
   button); **CLEAR CLOUD COPIES** removes them from the cloud to save space. Your home computer keeps its files.
   The cloud holds up to 8 GB, and one snag can be up to 100 MB.
+- **SYNC NOW** syncs straight away and then says how it went: "Synced just now", or what's wrong in plain words (no
+  internet, or a code the cloud doesn't know: compare SHOW MY CODE on both computers).
 - **No internet?** SEND HOME still works: snags wait on the laptop and go up by themselves when you're back online.
 - **TURN OFF HERE** stops syncing on that computer (for every Grabber Audio app on it). Nothing is deleted.
 

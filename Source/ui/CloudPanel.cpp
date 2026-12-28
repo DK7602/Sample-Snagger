@@ -77,7 +77,13 @@ CloudPanel::CloudPanel (EditorContext& c) : ctx (c), link (c.getProcessor().getC
     laptopBtn.onClick = [this] { typingCode = true; message.clear(); refresh(); codeBox.grabKeyboardFocus(); };
     joinBtn.onClick = [this] { startJoin(); };
     codeBtn.onClick = [this] { codeShown = ! codeShown; refresh(); };
-    syncBtn.onClick = [this] { link.syncNow(); message = "Syncing..."; refresh(); };
+    syncBtn.onClick = [this]
+    {
+        syncAskedAt = juce::Time::currentTimeMillis();
+        link.syncNow();
+        message = "Syncing...";
+        refresh();
+    };
     clearBtn.onClick = [this]
     {
         const int n = link.clearReceived();
@@ -131,6 +137,7 @@ CloudPanel::~CloudPanel()
 void CloudPanel::open()
 {
     message.clear();
+    syncAskedAt = 0;
     typingCode = offArmed = false;
     setVisible (true);
     toFront (true);
@@ -211,19 +218,66 @@ void CloudPanel::startJoin()
     });
 }
 
+juce::String CloudPanel::problemText (const juce::String& err)
+{
+    if (err == "offline" || err == "server-error") return "Couldn't reach the cloud (no internet?). It keeps trying by itself.";
+    if (err == "unknown-code")
+        return "The cloud doesn't know this computer's code. Compare it with your home computer's (SHOW MY CODE on both): "
+               "if they differ, TURN OFF HERE and join again with the home computer's code.";
+    if (err == "bad-code") return "This computer's code isn't a whole code. TURN OFF HERE and join again with your home computer's code.";
+    if (err == "busy") return "Another Grabber Audio app on this computer is syncing: Sample Snagger tries again in a moment.";
+    if (err == "cloud-full") return "Your cloud is full (8 GB). Clear what's home (CLEAR CLOUD COPIES) to make room.";
+    if (err.startsWith ("The cloud refused")) return err;
+    return "The cloud's answer wasn't what Sample Snagger expected (" + err + "). It tries again every few minutes.";
+}
+
 juce::String CloudPanel::statusLine() const
 {
     if (! cloud::Link::isOn()) return "Off";
-    const auto err = link.lastError();
+    auto err = link.lastError();
+    if (err == "off") err.clear();
     const int waiting = link.waiting();
+    const bool neverSynced = link.lastSynced() <= 0;
     if (err == "offline" || err == "server-error")
         return waiting > 0 ? "No internet right now: " + juce::String (waiting) + (waiting == 1 ? " change waits" : " changes wait") + " to go up (it catches up by itself)"
                            : "No internet right now: it catches up by itself";
-    if (err.startsWith ("The cloud refused")) return err;
-    if (err == "cloud-full") return "Your cloud is full (8 GB). Clear what's home (CLEAR CLOUD COPIES) to make room.";
+    if (err.startsWith ("The cloud refused") || err == "cloud-full" || (err.isNotEmpty() && neverSynced)) return problemText (err);
     if (waiting > 0) return juce::String (waiting) + (waiting == 1 ? " change" : " changes") + " going up...";
-    if (link.lastSynced() <= 0) return "Syncing...";
+    if (neverSynced) return "Syncing for the first time...";
     return "Up to date (synced " + ago (link.lastSynced()) + ")";
+}
+
+juce::String CloudPanel::snagsLine() const
+{
+    if (cloud::Link::isHome())
+    {
+        const int n = link.receivedCount();
+        return "Snags: " + juce::String (n) + " from your laptop so far";
+    }
+    int going = 0, up = 0, home = 0;
+    for (auto& x : link.sentFromHere()) { if (x.received) ++home; else if (x.uploaded) ++up; else ++going; }
+    return "Snags: " + juce::String (up) + " in the cloud for home, " + juce::String (home) + " at home, " + juce::String (going) + " waiting to go up";
+}
+
+void CloudPanel::checkSync (juce::int64 now)
+{
+    if (syncAskedAt <= 0) return;
+    const auto err = link.lastError();
+    if (link.lastSynced() >= syncAskedAt)
+    {
+        message = "Synced just now. " + snagsLine() + ".";
+        syncAskedAt = 0;
+    }
+    else if (now - syncAskedAt > 6000 && err.isNotEmpty() && err != "off")
+    {
+        message = "Couldn't sync: " + problemText (err);
+        syncAskedAt = 0;
+    }
+    else if (now - syncAskedAt > 90000)
+    {
+        message = "No answer from the cloud yet. It keeps trying by itself; check the internet connection.";
+        syncAskedAt = 0;
+    }
 }
 
 juce::String CloudPanel::offText() const
@@ -322,7 +376,7 @@ void CloudPanel::resized()
         codeArea = r.removeFromBottom (codeShown ? 92.0f : 48.0f).toFloat();
         codeBtn.setBounds (codeArea.toNearestInt().removeFromTop (48).removeFromRight (170).reduced (10, 8));
         r.removeFromBottom (12);
-        textArea = r.removeFromTop (6 * 26).toFloat();
+        textArea = r.removeFromTop (4 * 26 + 50).toFloat();
         r.removeFromTop (6);
         listArea = sent.empty() ? juce::Rectangle<float>() : r.toFloat();
     }
@@ -433,9 +487,10 @@ void CloudPanel::paint (juce::Graphics& g)
     {
         g.setColour (col::goldLight);
         g.setFont (ui (13.0f, true));
-        auto line = cloud::Link::isOn() ? textArea.withTop (textArea.getBottom() - 24.0f).translated (0.0f, 4.0f)
-                                        : textArea.withTop (textArea.getBottom() - 30.0f);
-        g.drawText (message, line, juce::Justification::centredLeft, true);
+        // (two lines: a problem said in plain words can be long)
+        auto line = cloud::Link::isOn() ? textArea.withTop (textArea.getBottom() - 44.0f).translated (0.0f, 4.0f)
+                                        : textArea.withTop (textArea.getBottom() - 34.0f);
+        g.drawFittedText (message, line.toNearestInt(), juce::Justification::centredLeft, 2, 1.0f);
     }
 }
 

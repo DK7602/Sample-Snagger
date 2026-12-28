@@ -82,7 +82,7 @@ namespace snag::cloud
         int receivedCount() const;                        // since this computer joined
 
         // ---- how it's going (for the panel)
-        void syncNow()                      { sync.syncSoon(); }
+        void syncNow()                      { start(); }       // (starts the background sync if it isn't running yet)
         juce::String lastError() const      { return sync.lastError(); }
         juce::int64 lastSynced() const      { return sync.lastSynced(); }
         int waiting() const                 { return sync.waiting(); }

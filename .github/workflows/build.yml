@@ -234,6 +234,9 @@ jobs:
             After installing, rescan plug-ins in your DAW. Sample Snagger is an instrument, so put it on an instrument / MIDI track.
             Open Settings (gear icon) once and click INSTALL ALL for HQ downloads and the AI stem models.
 
+            **1.6.1:** the cloud panel says what happened: SYNC NOW ends in "Synced just now" (with your snags'
+            count) or the problem in plain words (no internet, a code the cloud doesn't know...), instead of "Syncing..."
+            for good.
             **New in 1.6: working away from home** (the Grabber Audio Cloud, one sync code for all the Grabber Audio
             apps): turn it on with the cloud button, then **SEND HOME** on your laptop sends a sample, a selection, a
             chop or a stem to your home computer's library ("Sent from the laptop"); **CLEAR CLOUD COPIES** once it's

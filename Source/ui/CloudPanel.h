@@ -43,6 +43,13 @@ public:
     void typeCodeForTests()                 { typingCode = true; refresh(); }
     juce::String statusLine() const;
     juce::StringArray infoLines() const;
+    juce::String getMessage() const         { return message; }
+    void clickSyncNowForTests()             { syncBtn.onClick(); }
+    /** After SYNC NOW: says how it went ("Synced just now", the problem in plain words, or no answer yet). */
+    void checkSync (juce::int64 nowMs);
+    /** What a sync problem means, in plain words. */
+    static juce::String problemText (const juce::String& error);
+    juce::String snagsLine() const;
 
 private:
     EditorContext& ctx;
@@ -56,6 +63,7 @@ private:
                      roleBtn { "SWITCH" }, offBtn { "TURN OFF HERE" }, openFolderBtn { "OPEN THE FOLDER" };
     juce::TextEditor codeBox;
     bool typingCode = false, codeShown = false, busy = false, offArmed = false;
+    juce::int64 syncAskedAt = 0;            // SYNC NOW was clicked then (ms): the message then says how it went
     juce::String message;
     std::vector<cloud::Snag> sent;
 
@@ -63,7 +71,7 @@ private:
     void startHome();
     void startJoin();
     void cloudChanged() override            { refresh(); if (onChanged) onChanged(); }
-    void timerCallback() override           { if (isVisible()) refresh(); }
+    void timerCallback() override           { if (isVisible()) { checkSync (juce::Time::currentTimeMillis()); refresh(); } }
     juce::String offText() const;
 };
 

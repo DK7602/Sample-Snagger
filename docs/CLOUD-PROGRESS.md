@@ -38,3 +38,7 @@ the owner).
   at the next sync or start.
 - Not tried on the owner's two computers yet (they weren't at hand): the first real check is turning it on at home,
   joining on the laptop, SEND HOME, and seeing it arrive in LIBRARY > Sent from the laptop.
+- 1.6.1 (from the owner's first try, reported by the Song Savant session): SYNC NOW used to leave "Syncing..." up for
+  good when a sync failed. Now it says "Synced just now" or the problem in plain words (`CloudPanel::checkSync`,
+  `problemText`, the same wording as Song Savant 1.24.1), the status line shows a real problem instead of
+  "Syncing...", and SYNC NOW also starts the background sync if it wasn't running (`testCloudPanel`).

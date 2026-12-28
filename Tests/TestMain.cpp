@@ -2044,6 +2044,76 @@ static void testCloud (const juce::File& tmp)
     settings.getProps().setValue ("driveFolder", oldDrive);
 }
 
+//==============================================================================
+// The CLOUD panel: SYNC NOW says how it went (it used to say "Syncing..." for good when a sync failed)
+static void testCloudPanel (const juce::File& tmp)
+{
+    std::cout << "\n[The CLOUD panel says what happened]\n";
+    const auto testShared = ga::sharedFolder();
+    CHECK (CloudPanel::problemText ("offline").contains ("internet"), "a problem in plain words: no internet");
+    CHECK (CloudPanel::problemText ("unknown-code").contains ("SHOW MY CODE"), "a problem in plain words: a code the cloud doesn't know");
+    CHECK (CloudPanel::problemText ("something-new").contains ("something-new"), "a problem nobody expected still says what it was");
+
+    ga::setSharedFolderForTests (tmp.getChildFile ("panel-grabber-audio"));
+    auto s = ga::loadSettings();
+    s.code = ga::newSyncCode();
+    s.role = ga::Role::away;
+    s.deviceName = "Laptop";
+    s.serverUrl = "http://127.0.0.1:9";                     // (nothing listens there: no internet)
+    ga::saveSettings (s);
+
+    auto p = std::make_unique<SnaggerProcessor>();
+    auto ed = std::unique_ptr<SnaggerEditor> (dynamic_cast<SnaggerEditor*> (p->createEditor()));
+    ed->setSize (1280, 820);
+    auto& panel = ed->getCloudPanel();
+    auto& link = p->getCloud();
+    ed->openCloud();
+    pump (50);
+
+    auto waitForError = [&] (const juce::String& wanted)
+    {
+        for (int i = 0; i < 200 && link.lastError() != wanted; ++i) pump (50);
+        return link.lastError() == wanted;
+    };
+
+    // no internet
+    panel.clickSyncNowForTests();
+    CHECK (panel.getMessage() == "Syncing...", "SYNC NOW: \"Syncing...\" while it tries");
+    CHECK (waitForError ("offline"), "no internet: the sync fails (" + link.lastError() + ")");
+    panel.checkSync (juce::Time::currentTimeMillis() + 7000);
+    CHECK (panel.getMessage().startsWith ("Couldn't sync: Couldn't reach the cloud"), "then it says so: " + panel.getMessage());
+    CHECK (panel.statusLine().startsWith ("No internet right now"), "and the status line too: " + panel.statusLine());
+
+    // a code the cloud doesn't know
+    snagtest::FakeCloud fake;
+    s = ga::loadSettings();
+    s.serverUrl = fake.url();
+    ga::saveSettings (s);
+    panel.clickSyncNowForTests();
+    CHECK (waitForError ("unknown-code"), "a code the cloud doesn't know: the sync fails (" + link.lastError() + ")");
+    panel.checkSync (juce::Time::currentTimeMillis() + 7000);
+    CHECK (panel.getMessage().contains ("SHOW MY CODE"), "it says to compare the codes: " + panel.getMessage());
+    CHECK (panel.statusLine().contains ("SHOW MY CODE") && ! panel.statusLine().contains ("Syncing"),
+           "the status line says the problem, not \"Syncing...\" for ever: " + panel.statusLine());
+
+    // it works
+    CHECK (ga::Connection (ga::loadSettings()).create().ok, "(the pretend cloud now knows the code)");
+    panel.clickSyncNowForTests();
+    for (int i = 0; i < 200 && ! panel.getMessage().startsWith ("Synced just now"); ++i)
+    {
+        pump (50);
+        panel.checkSync (juce::Time::currentTimeMillis());
+    }
+    CHECK (panel.getMessage().startsWith ("Synced just now. Snags: "), "a sync that works: " + panel.getMessage());
+    CHECK (panel.statusLine().startsWith ("Up to date"), "and the status line: " + panel.statusLine());
+
+    link.sync.stopBackground();
+    ed.reset();
+    p.reset();
+    ga::leaveCloud();
+    ga::setSharedFolderForTests (testShared);
+}
+
 static void renderScreens (const juce::File& dir)
 {
     std::cout << "\n[screenshots]\n";
@@ -2356,6 +2426,7 @@ int main (int argc, char** argv)
     StudioDecksTester::run();
     testProcessAudio();
     testCloud (tmp);
+    testCloudPanel (tmp);
     if (args.contains ("--network"))
         testNetwork();
     if (args.contains ("--ai"))
